@@ -23,7 +23,6 @@ import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
 import {
 	commonHelp,
 	intIdParam,
-	intListSchema,
 	paginationOptions,
 	projectCodeParam,
 	requireFieldsOrBody,
@@ -71,7 +70,7 @@ const help = {
 	search: 'Search text to filter test cases.',
 	types: 'Comma-separated test case types to filter by (e.g., "standalone,template").',
 	'tcase-ids':
-		'Comma-separated test case references: IDs, sequence numbers or legacy IDs (e.g., "12,13"). Use --body for a legacy ID that contains a comma.',
+		'Comma-separated test case references: IDs, sequence numbers or legacy IDs (e.g., "12,13").',
 	'tcase-version': 'Test case version number.',
 	'target-folder-id': 'ID of the folder to copy the test cases into.',
 	'source-project-id':
@@ -301,8 +300,8 @@ const list: ApiEndpointSpec = {
 			'updated_at',
 			'legacy_id',
 		]),
-		{ name: 'folders', type: 'string', describe: help.folders, schema: intListSchema },
-		{ name: 'tags', type: 'string', describe: help.tagsFilter, schema: intListSchema },
+		{ name: 'folders', type: 'string', describe: help.folders },
+		{ name: 'tags', type: 'string', describe: help.tagsFilter },
 		{ name: 'priorities', type: 'string', describe: help.priorities },
 		{ name: 'search', type: 'string', describe: help.search },
 		{ name: 'types', type: 'string', describe: help.types },
@@ -363,13 +362,13 @@ const count: ApiEndpointSpec = {
 	bodyMode: 'none',
 	pathParams: [projectCodeParam],
 	queryOptions: [
-		{ name: 'folders', type: 'string', describe: help.folders, schema: intListSchema },
+		{ name: 'folders', type: 'string', describe: help.folders },
 		{
 			name: 'recursive',
 			type: 'boolean',
 			describe: 'If true, include test cases in subfolders when filtering by folders.',
 		},
-		{ name: 'tags', type: 'string', describe: help.tagsFilter, schema: intListSchema },
+		{ name: 'tags', type: 'string', describe: help.tagsFilter },
 		{ name: 'priorities', type: 'string', describe: help.priorities },
 		{ name: 'search', type: 'string', describe: help.search },
 		{ name: 'types', type: 'string', describe: help.types },

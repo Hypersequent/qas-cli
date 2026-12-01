@@ -750,6 +750,22 @@ describe('Test case creation that cannot complete', () => {
 		expect(mappingLines[999]).toBe('TEST-1099: Generated case 1000')
 	})
 
+	test('Should not write a mapping file when the first batch fails', async () => {
+		server.use(
+			http.post(`${baseURL}/api/public/v0/project/${projectCode}/tcase/batch`, () =>
+				HttpResponse.json({ message: 'Could not create' }, { status: 400 })
+			)
+		)
+		const numCreateRunCalls = countCreateRunApiCalls()
+
+		await expect(
+			run(`junit-upload --project-code ${projectCode} --create-tcases ${writeReport(['New case'])}`)
+		).rejects.toThrowError('Could not create')
+
+		expect(numCreateRunCalls()).toBe(0)
+		expect(getMappingFiles()).toEqual(existingMappingFiles)
+	})
+
 	const longName = `Long name ${'x'.repeat(600)}`
 
 	test('Should name a result whose name is too long for a test case title', async () => {

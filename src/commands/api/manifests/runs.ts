@@ -10,15 +10,7 @@ import {
 } from '../../../api/runs'
 import { resourceIdSchema } from '../../../api/schemas'
 import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
-import {
-	commonHelp,
-	intListSchema,
-	nonNegativeIntListSchema,
-	paginationOptions,
-	projectCodeParam,
-	splitIntList,
-	splitList,
-} from './utils'
+import { commonHelp, paginationOptions, projectCodeParam, splitIntList, splitList } from './utils'
 import type { ApiEndpointSpec } from '../types'
 
 // CreateRunRequestSchema stays a ZodObject despite its .superRefine() refinement,
@@ -221,12 +213,7 @@ const list: ApiEndpointSpec = {
 	pathParams: [projectCodeParam],
 	queryOptions: [
 		{ name: 'closed', type: 'boolean', describe: help.closed },
-		{
-			name: 'milestone-ids',
-			type: 'string',
-			describe: help['milestone-ids'],
-			schema: nonNegativeIntListSchema,
-		},
+		{ name: 'milestone-ids', type: 'string', describe: help['milestone-ids'] },
 		{
 			name: 'include',
 			type: 'string',
@@ -328,7 +315,7 @@ const tcasesList: ApiEndpointSpec = {
 	pathParams: [projectCodeParam, runIdParam],
 	queryOptions: [
 		{ name: 'search', type: 'string', describe: help.search },
-		{ name: 'tags', type: 'string', describe: help.tags, schema: intListSchema },
+		{ name: 'tags', type: 'string', describe: help.tags },
 		{ name: 'priorities', type: 'string', describe: help.priorities },
 		{
 			name: 'include',

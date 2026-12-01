@@ -80,14 +80,14 @@ describe('mocked', () => {
 		expect(lastSearchParams!.getAll('folders')).toEqual(['1', '2'])
 	})
 
-	test('trims the items of comma-separated filters', async ({ project }) => {
+	test('trims the items of comma-separated filters and drops empty ones', async ({ project }) => {
 		await runCommand(
 			'--project-code',
 			project.code,
 			'--folders',
-			'1, 2',
+			'1, 2,',
 			'--tags',
-			'3, 4',
+			'3, ,4',
 			'--priorities',
 			'low, high',
 			'--types',
@@ -113,10 +113,10 @@ describe('validation errors', () => {
 		)
 	})
 
-	test.each(['folders', 'tags'])('rejects --%s with an empty item', async (option) => {
+	test.each(['folders', 'tags'])('rejects a non-integer in --%s', async (option) => {
 		await expectValidationError(
-			() => runCommand('--project-code', 'PRJ', `--${option}`, '1,'),
-			new RegExp(`--${option}.*must be comma-separated positive integers`)
+			() => runCommand('--project-code', 'PRJ', `--${option}`, '1,a'),
+			new RegExp(`--${option}: ${option}\\.1: .*expected number`)
 		)
 	})
 

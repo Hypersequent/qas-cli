@@ -72,14 +72,14 @@ describe('mocked', () => {
 		expect(result).toEqual(mockResponse)
 	})
 
-	test('trims the items of comma-separated filters', async ({ project }) => {
+	test('trims the items of comma-separated filters and drops empty ones', async ({ project }) => {
 		await runCommand(
 			'--project-code',
 			project.code,
 			'--run-id',
 			'42',
 			'--tags',
-			'3, 4',
+			'3, 4,',
 			'--priorities',
 			'low, high'
 		)
@@ -91,10 +91,10 @@ describe('mocked', () => {
 describe('validation errors', () => {
 	testRejectsInvalidIdentifier(runCommand, 'project-code', 'code', ['--run-id', '1'])
 
-	test('rejects --tags with an empty item', async () => {
+	test('rejects a non-integer in --tags', async () => {
 		await expectValidationError(
-			() => runCommand('--project-code', 'PRJ', '--run-id', '1', '--tags', '1,'),
-			/--tags.*must be comma-separated positive integers/
+			() => runCommand('--project-code', 'PRJ', '--run-id', '1', '--tags', '1,a'),
+			/--tags: tags\.1: .*expected number/
 		)
 	})
 })

@@ -37,8 +37,7 @@ const help = {
 	'source-project-id': 'Code or ID of the project the folders are in; defaults to --project-code.',
 	'copy-move':
 		'Move the folders from --source-project-id instead: after copying, they are deleted there, into its trash as one entry. To move folders within a project, use folders move.',
-	'tcase-ids':
-		'Comma-separated test cases to delete too: IDs, sequence numbers or legacy IDs. Use --body for a legacy ID that contains a comma.',
+	'tcase-ids': 'Comma-separated test cases to delete too: IDs, sequence numbers or legacy IDs.',
 	include:
 		'Additional fields to include. tcaseCount adds the number of test cases in each folder and its subtree.',
 	'list-include':

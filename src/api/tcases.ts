@@ -193,24 +193,23 @@ const tagTitleSchema = z
 	.min(1, 'tag must not be empty')
 	.max(255, 'tag must be at most 255 characters')
 
-// Strict, so a misspelled key is an error instead of being dropped from the request.
-const customFieldValueSchema = z.strictObject({
+const customFieldValueSchema = z.object({
 	isDefault: z.boolean().optional(),
 	value: z.string().optional(),
 })
 
 export const customFieldsSchema = z.record(z.string(), customFieldValueSchema)
 
-export const parameterValueSchema = z.strictObject({
+export const parameterValueSchema = z.object({
 	values: z.record(z.string(), z.string()),
 })
 
-export const parameterValueWithIdSchema = z.strictObject({
+export const parameterValueWithIdSchema = z.object({
 	tcaseId: z.string().optional(),
 	values: z.record(z.string(), z.string()),
 })
 
-const requirementRefSchema = z.strictObject({
+const requirementRefSchema = z.object({
 	text: z.string().min(1, 'text must not be empty').max(255, 'text must be at most 255 characters'),
 	url: z.union([z.literal(''), httpUrlSchema]).optional(),
 })

@@ -64,14 +64,25 @@ export const intListSchema = z
 	.string()
 	.regex(/^\s*[1-9]\d*\s*(,\s*[1-9]\d*\s*)*$/, 'must be comma-separated positive integers')
 
-/** Like `intListSchema`, for lists where 0 has a meaning. */
-export const nonNegativeIntListSchema = z
+/** IDs of any format, such as HQIDs and sequence numbers. */
+export const idListSchema = z
 	.string()
-	.regex(/^\s*\d+\s*(,\s*\d+\s*)*$/, 'must be comma-separated non-negative integers')
+	.regex(
+		/^\s*[a-zA-Z0-9_-]+\s*(,\s*[a-zA-Z0-9_-]+\s*)*$/,
+		'must be comma-separated IDs (letters, digits, dashes and underscores)'
+	)
+
+/** HQIDs: the 23-character IDs of most entities, such as trash entries. */
+export const hqidListSchema = z
+	.string()
+	.regex(
+		/^\s*[a-zA-Z0-9_-]{23}\s*(,\s*[a-zA-Z0-9_-]{23}\s*)*$/,
+		'must be comma-separated IDs, each 23 letters, digits, dashes or underscores'
+	)
 
 /**
  * Test case references: IDs, sequence numbers or legacy IDs. A legacy ID comes from another
- * tool, so any character is allowed in it. One that holds a comma needs --body.
+ * tool, so any character is allowed in it.
  */
 export const tcaseRefListSchema = z
 	.string()

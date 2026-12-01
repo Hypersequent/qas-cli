@@ -51,8 +51,9 @@ describe('mocked', () => {
 			'--project-code',
 			project.code,
 			'--closed',
+			// An empty item must not become 0, which means runs with no milestone
 			'--milestone-ids',
-			'1,0',
+			'1, ,0,',
 			'--include',
 			'statusCounts, milestone',
 			'--limit',
@@ -80,11 +81,10 @@ describe('validation errors', () => {
 		)
 	})
 
-	// An empty item would become 0, which means runs with no milestone
-	test.each(['1,', '1, ,2', '', 'a'])('rejects --milestone-ids "%s"', async (value) => {
+	test('rejects a non-integer in --milestone-ids', async () => {
 		await expectValidationError(
-			() => runCommand('--project-code', 'PRJ', `--milestone-ids=${value}`),
-			/--milestone-ids.*must be comma-separated non-negative integers/
+			() => runCommand('--project-code', 'PRJ', '--milestone-ids', '1,a'),
+			/--milestone-ids: milestoneIds\.1: .*expected number/
 		)
 	})
 })

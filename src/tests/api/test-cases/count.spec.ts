@@ -44,7 +44,7 @@ describe('mocked', () => {
 			'--project-code',
 			project.code,
 			'--folders',
-			'1,2',
+			'1, 2,',
 			'--recursive',
 			'--search',
 			'login',
@@ -66,10 +66,10 @@ describe('mocked', () => {
 describe('validation errors', () => {
 	testRejectsInvalidIdentifier(runCommand, 'project-code', 'code')
 
-	test.each(['folders', 'tags'])('rejects --%s with an empty item', async (option) => {
+	test.each(['folders', 'tags'])('rejects a non-integer in --%s', async (option) => {
 		await expectValidationError(
-			() => runCommand('--project-code', 'PRJ', `--${option}`, '1,'),
-			new RegExp(`--${option}.*must be comma-separated positive integers`)
+			() => runCommand('--project-code', 'PRJ', `--${option}`, '1,a'),
+			new RegExp(`--${option}: ${option}\\.1: .*expected number`)
 		)
 	})
 })

@@ -82,14 +82,14 @@ describe('validation errors', () => {
 	test('rejects IDs with special characters', async () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--ids', `${entryA},a/b`),
-			/--ids: must be comma-separated trash entry IDs/
+			/--ids: must be comma-separated IDs/
 		)
 	})
 
 	test('reports an ID of the wrong length against --ids', async () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--ids', 'abc'),
-			/--ids: must be comma-separated trash entry IDs, each 23/
+			/--ids: must be comma-separated IDs, each 23/
 		)
 	})
 
