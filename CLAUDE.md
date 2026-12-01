@@ -73,7 +73,7 @@ The `api` command provides direct programmatic access to the QA Sphere public AP
 **Key files**:
 
 - `types.ts` — Defines `ApiEndpointSpec` as a discriminated union on `bodyMode` (`'none'` | `'json'` | `'file'`), plus supporting types (`ApiPathParamSpec`, `ApiFieldSpec`, `ApiQueryOptionSpec`, `ExecuteFn`)
-- `manifests/` — One file per resource (e.g., `runs.ts`, `test-cases.ts`), each exporting an array of `ApiEndpointSpec` objects. `manifests/index.ts` aggregates all specs into a single `allSpecs` array. `manifests/utils.ts` has shared param definitions (e.g., `projectCodeParam`)
+- `manifests/` — One file per resource (e.g., `runs.ts`, `test-cases.ts`), each exporting an array of `ApiEndpointSpec` objects. `manifests/index.ts` aggregates all specs into a single `allSpecs` array. `manifests/utils.ts` has shared param definitions (e.g., `projectCodeParam`) and `paginationOptions()` for list options
 - `builder.ts` — `buildCommandsFromSpecs()` builds a yargs command tree from the flat specs array, handling nested command paths automatically. Creates yargs options from path params, query options, field options, and body mode
 - `executor.ts` — `executeCommand()` orchestrates execution: collects and validates path params → processes body (based on `bodyMode` discriminant) → collects and validates query options → connects to API (lazy env loading) → executes with error mapping
 - `main.ts` — Registers the `api` command, delegates to `buildCommandsFromSpecs()`
@@ -84,17 +84,22 @@ Important note: Online documentation is available at https://docs.qasphere.com. 
 **Key design patterns**:
 
 - **Manifest-based declarations**: Each endpoint is a plain object (`ApiEndpointSpec`) declaring its command path, params, options, body mode, and execute function. The builder and executor handle all yargs wiring, validation, and error handling generically
-- **Lazy env loading**: `QAS_URL`/`QAS_TOKEN` are loaded only when the API is actually called (inside `executeCommand()`), so CLI validation errors are reported first
+- **Lazy env loading**: `QAS_URL`/`QAS_TOKEN` are loaded only when the API is actually called (inside `executeCommand()`), so flag schema errors are reported before credential errors
 - **Validation flow**: Path params and query options are validated against optional Zod schemas. For `json` body mode, individual field values are validated (with JSON parsing for complex fields), then merged with `--body`/`--body-file` input. API-level `RequestValidationError` is caught and reformatted into CLI argument names (e.g., `--query-plans: [0].tcaseIds: not allowed for "live" runs`)
+- **Validation lives in the request schemas** (`src/api/`): they check flag and `--body` input alike, after credentials are resolved. A flag `schema` reuses a request schema field (`Schema.shape.x`), guards a conversion that could turn a bad value into a valid but wrong one, or checks the format of an ID-list flag on a command that changes data (`intListSchema`, `hqidListSchema`, `idListSchema`, `tcaseRefListSchema` in `manifests/utils.ts`). Otherwise it doesn't repeat what the request schema checks, so filters of list commands have no flag schema
+- **Unknown keys are dropped, not rejected**: use `z.object`, never `z.strictObject` or `.strict()`. The API ignores unknown keys, and JSON printed by a `get` command (with `id`, `tcaseSeq`, …) must work as `create`/`update` input
+- **Comma-separated flags** are split with `splitList`/`splitIntList`, which trim items and drop empty ones. `Number('')` is `0`, which is a valid value in some filters
+- **`bodyKey`**: set it when `transformFields` puts a flag under another body property, so request schema errors name the flag
 
 ### API Layer (src/api/)
 
 Composable fetch wrappers using higher-order functions:
 
-- `utils.ts` — `withBaseUrl`, `withAuth`, `withJson`, `withUserAgent`, `withHttpRetry` decorators that wrap `fetch` via middleware pattern; `jsonResponse<T>()` for parsing responses; `appendSearchParams()` for building query strings
+- `utils.ts` — `withBaseUrl`, `withAuth`, `withJson`, `withUserAgent`, `withHttpRetry` decorators that wrap `fetch` via middleware pattern; `jsonResponse<T>()` for parsing responses; `appendSearchParams()` for building query strings; `iteratePages()` for reading a paginated list page by page (the next offset is the number of rows read so far, so shorter pages than requested lose nothing), and `fetchAllPages()` to collect them into one array
 - `index.ts` — `createApi(baseUrl, token)` assembles the API client from all sub-modules using `withFetchMiddlewares`. All requests authenticate with `Authorization: Bearer <token>` (works for both API keys and OAuth access tokens)
-- `schemas.ts` — Shared types (`ResourceId`, `ResultStatus`, `PaginatedResponse<T>`, `PaginatedRequest`, `MessageResponse`), `RequestValidationError` class, `validateRequest()` helper, and common Zod field definitions (`sortFieldParam`, `sortOrderParam`, `offsetParam`, `limitParam` etc.).
+- `schemas.ts` — Shared types (`ResourceId`, `ResultStatus`, `PaginatedResponse<T>`, `MessageResponse`), `RequestValidationError` class, `validateRequest()` helper, the API limits (`MAX_PAGE_SIZE`, `MAX_BULK_ITEMS`) and common Zod field definitions (`paginationParams`, `sortFieldParam`, `sortOrderParam`, `offsetParam`, `limitParam` etc.). List endpoints use the `/paginated` routes; the older unpaginated routes are deprecated.
 - One sub-module per resource (e.g., `projects.ts`, `runs.ts`, `tcases.ts`, `folders.ts`), each exporting a `create<Resource>Api(fetcher)` factory function. Each module defines Zod schemas for its request types (PascalCase, e.g., `CreateRunRequestSchema`), derives TypeScript types via `z.infer`, and validates inputs with `validateRequest()` inside API functions
+- Response interfaces follow what the API sends: `| null` for a key that is always sent but can be null, `?` only for a key the API can leave out
 
 ### Configuration (src/utils/)
 
@@ -137,7 +142,7 @@ Tests for the `api` command are organized by resource under `src/tests/api/`, wi
 
 1. A `describe('mocked', ...)` block with MSW handlers and assertions on request headers/params
 2. Validation error tests checking CLI argument validation
-3. Live tests tagged with `{ tags: ['live'] }` that run against a real QA Sphere instance
+3. Live tests tagged with `{ tags: ['live'] }` that run against a real QA Sphere instance. They set up data through `runCli` or the `test-helper` functions, never `fetch`, which would duplicate the auth logic
 
 **Other tests**:
 

@@ -1,3 +1,5 @@
+import { MAX_PAGE_SIZE, type PaginatedResponse } from './schemas'
+
 type FetchMiddleware = (fetcher: typeof fetch) => typeof fetch
 
 // TODO: Each middleware adds a frame to the stack trace. V8 defaults to 10 frames (Error.stackTraceLimit).
@@ -85,10 +87,11 @@ export const withDevAuth: FetchMiddleware = (fetcher) => {
 }
 
 export const jsonResponse = async <T>(response: Response): Promise<T> => {
-	const json = await response.json()
 	if (response.ok) {
-		return json as T
+		return (await response.json()) as T
 	}
+	// Proxies in front of the API can answer 502-504 without a JSON body
+	const json: unknown = await response.json().catch(() => null)
 	if (
 		json !== null &&
 		typeof json === 'object' &&
@@ -190,4 +193,34 @@ export const appendSearchParams = <T extends object>(pathname: string, obj: T): 
 		return `${pathname}?${searchParams.toString()}`
 	}
 	return pathname
+}
+
+type FetchPage<T> = (page: { offset: number; limit: number }) => Promise<PaginatedResponse<T>>
+
+/**
+ * Yields a paginated list page by page. The next offset is the number of rows read so far,
+ * not a multiple of the requested limit, so a server that returns shorter pages loses nothing.
+ */
+export async function* iteratePages<T>(fetchPage: FetchPage<T>): AsyncGenerator<T[], void> {
+	let offset = 0
+	while (true) {
+		const page = await fetchPage({ offset, limit: MAX_PAGE_SIZE })
+		if (page.data.length === 0) {
+			return
+		}
+		yield page.data
+		offset += page.data.length
+		if (offset >= page.total) {
+			return
+		}
+	}
+}
+
+/** Reads every page of a paginated list into one array. */
+export const fetchAllPages = async <T>(fetchPage: FetchPage<T>): Promise<T[]> => {
+	const data: T[] = []
+	for await (const page of iteratePages(fetchPage)) {
+		data.push(...page)
+	}
+	return data
 }

@@ -1,4 +1,5 @@
 import type { RunTCase } from '../../../api/runs'
+import type { PaginatedResponse } from '../../../api/schemas'
 import { HttpResponse, http, type PathParams } from 'msw'
 import { afterEach, describe, expect } from 'vitest'
 import {
@@ -11,6 +12,7 @@ import {
 	createTCase,
 	createRun,
 	testRejectsInvalidIdentifier,
+	expectValidationError,
 } from '../test-helper'
 
 const runCommand = <T = unknown>(...args: string[]) =>
@@ -18,14 +20,14 @@ const runCommand = <T = unknown>(...args: string[]) =>
 
 describe('mocked', () => {
 	const mockTCases = [{ id: 'tc1', title: 'Test', seq: 1 }]
-	const mockResponse = { tcases: mockTCases }
+	const mockResponse = { total: 1, offset: 0, limit: 100, data: mockTCases }
 
 	let lastUrl: URL | null = null
 	let lastParams: PathParams = {}
 
 	useMockServer(
 		http.get(
-			`${baseURL}/api/public/v0/project/:projectCode/run/:runId/tcase`,
+			`${baseURL}/api/public/v0/project/:projectCode/run/:runId/tcase/paginated`,
 			({ request, params }) => {
 				expect(request.headers.get('Authorization')).toEqual(`Bearer ${token}`)
 				lastParams = params
@@ -44,20 +46,57 @@ describe('mocked', () => {
 		const result = await runCommand('--project-code', project.code, '--run-id', '42')
 		expect(lastParams.projectCode).toBe(project.code)
 		expect(lastParams.runId).toBe('42')
-		expect(result).toEqual(mockTCases)
+		expect(result).toEqual({ total: 1, offset: 0, limit: 100, data: mockTCases })
 	})
 
-	test('passes include param as query parameter', async ({ project }) => {
-		await runCommand('--project-code', project.code, '--run-id', '42', '--include', 'folder')
+	test('passes include and pagination params as query parameters', async ({ project }) => {
+		const result = await runCommand(
+			'--project-code',
+			project.code,
+			'--run-id',
+			'42',
+			'--include',
+			'folder, steps',
+			'--offset',
+			'10',
+			'--sort-field',
+			'status'
+		)
 		expect(lastParams.projectCode).toBe(project.code)
 		expect(lastParams.runId).toBe('42')
 		expect(lastUrl).not.toBeNull()
-		expect(lastUrl!.searchParams.get('include')).toEqual('folder')
+		expect(lastUrl!.searchParams.getAll('include')).toEqual(['folder', 'steps'])
+		expect(lastUrl!.searchParams.get('offset')).toEqual('10')
+		expect(lastUrl!.searchParams.has('limit')).toBe(false)
+		expect(lastUrl!.searchParams.get('sortField')).toEqual('status')
+		expect(result).toEqual(mockResponse)
+	})
+
+	test('trims the items of comma-separated filters and drops empty ones', async ({ project }) => {
+		await runCommand(
+			'--project-code',
+			project.code,
+			'--run-id',
+			'42',
+			'--tags',
+			'3, 4,',
+			'--priorities',
+			'low, high'
+		)
+		expect(lastUrl!.searchParams.getAll('tags')).toEqual(['3', '4'])
+		expect(lastUrl!.searchParams.getAll('priorities')).toEqual(['low', 'high'])
 	})
 })
 
 describe('validation errors', () => {
 	testRejectsInvalidIdentifier(runCommand, 'project-code', 'code', ['--run-id', '1'])
+
+	test('rejects a non-integer in --tags', async () => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--run-id', '1', '--tags', '1,a'),
+			/--tags: tags\.1: .*expected number/
+		)
+	})
 })
 
 describe('live', { tags: ['live'] }, () => {
@@ -66,7 +105,7 @@ describe('live', { tags: ['live'] }, () => {
 		const folderId = folder.ids[0][0]
 		const tcase = await createTCase(project.code, folderId)
 		const run = await createRun(project.code, [tcase.id])
-		const result = await runCli<RunTCase[]>(
+		const result = await runCli<PaginatedResponse<RunTCase>>(
 			'api',
 			'runs',
 			'test-cases',
@@ -76,8 +115,8 @@ describe('live', { tags: ['live'] }, () => {
 			'--run-id',
 			String(run.id)
 		)
-		expect(Array.isArray(result)).toBe(true)
-		expect(result.length).toBe(1)
+		expect(result.total).toBe(1)
+		expect(result.data.length).toBe(1)
 	})
 
 	test('lists test cases in a run with include', async ({ project }) => {
@@ -85,7 +124,7 @@ describe('live', { tags: ['live'] }, () => {
 		const folderId = folder.ids[0][0]
 		const tcase = await createTCase(project.code, folderId)
 		const run = await createRun(project.code, [tcase.id])
-		const result = await runCli<RunTCase[]>(
+		const result = await runCli<PaginatedResponse<RunTCase>>(
 			'api',
 			'runs',
 			'test-cases',
@@ -97,9 +136,8 @@ describe('live', { tags: ['live'] }, () => {
 			'--include',
 			'folder'
 		)
-		expect(Array.isArray(result)).toBe(true)
-		expect(result.length).toBe(1)
-		const rtcase = result[0]
+		expect(result.data.length).toBe(1)
+		const rtcase = result.data[0]
 		expect(rtcase).toHaveProperty('folder')
 		expect(rtcase.folder).toHaveProperty('id')
 		expect(rtcase.folder).toHaveProperty('title')

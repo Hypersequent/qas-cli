@@ -1,6 +1,8 @@
 import { HttpResponse, http } from 'msw'
 import { setupServer } from 'msw/node'
-import { unlinkSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, test, describe, afterEach, vi } from 'vitest'
 import { run } from '../commands/main'
 import { PaginatedResponse } from '../api/schemas'
@@ -24,6 +26,7 @@ process.env['QAS_URL'] = baseURL
 let lastCreatedRunTitle = '' // Stores title in the request, for the last create run API call
 let createRunTitleConflict = false // If true, the create run API returns a title conflict error
 let createTCasesResponse: CreateTCasesResponse | null = null // Stores mock response for the create tcases API call
+let createdTCaseTitles: string[] = [] // Titles sent in the create tcases API calls
 // Mocks intentionally include only the fields the SUT touches, so the response
 // types are loosened to Partial<> rather than the full API shape.
 let overriddenGetPaginatedTCasesResponse: PaginatedResponse<Partial<TCase>> | null = null
@@ -34,35 +37,40 @@ const server = setupServer(
 		expect(request.headers.get('Authorization')).toEqual('Bearer QAS_TOKEN')
 		return HttpResponse.json({ exists: true })
 	}),
-	http.get(`${baseURL}/api/public/v0/project/${projectCode}/tcase/folders`, ({ request }) => {
+	http.get(`${baseURL}/api/public/v0/project/${projectCode}/folder/paginated`, ({ request }) => {
 		expect(request.headers.get('Authorization')).toEqual('Bearer QAS_TOKEN')
 		const searchParams = new URL(request.url).searchParams
 		expect(searchParams.get('offset')).not.toBeNull()
-		expect(searchParams.get('page')).toBeNull()
+		expect(searchParams.get('limit')).toEqual('1000')
 		return HttpResponse.json(
-			overriddenGetFoldersResponse || { data: [], total: 0, offset: 0, limit: 50 }
+			overriddenGetFoldersResponse || { data: [], total: 0, offset: 0, limit: 1000 }
 		)
 	}),
-	http.get(`${baseURL}/api/public/v0/project/${projectCode}/tcase`, ({ request }) => {
+	http.get(`${baseURL}/api/public/v0/project/${projectCode}/tcase/paginated`, ({ request }) => {
 		expect(request.headers.get('Authorization')).toEqual('Bearer QAS_TOKEN')
 		const searchParams = new URL(request.url).searchParams
 		expect(searchParams.get('offset')).not.toBeNull()
-		expect(searchParams.get('page')).toBeNull()
+		expect(searchParams.get('limit')).toEqual('1000')
 		return HttpResponse.json(
-			overriddenGetPaginatedTCasesResponse || { data: [], total: 0, offset: 0, limit: 50 }
+			overriddenGetPaginatedTCasesResponse || { data: [], total: 0, offset: 0, limit: 1000 }
 		)
 	}),
-	http.post(`${baseURL}/api/public/v0/project/${projectCode}/tcase/seq`, async ({ request }) => {
-		expect(request.headers.get('Authorization')).toEqual('Bearer QAS_TOKEN')
-		const body = (await request.json()) as { offset?: number; page?: number }
-		expect(body.offset).toBeTypeOf('number')
-		expect(body.page).toBeUndefined()
-		return HttpResponse.json({
-			data: runTestCases,
-			total: runTestCases.length,
-		})
-	}),
-	http.post(`${baseURL}/api/public/v0/project/${projectCode}/tcase/bulk`, async ({ request }) => {
+	http.post(
+		`${baseURL}/api/public/v0/project/${projectCode}/tcase/seq/paginated`,
+		async ({ request }) => {
+			expect(request.headers.get('Authorization')).toEqual('Bearer QAS_TOKEN')
+			const body = (await request.json()) as { offset?: number; limit?: number }
+			expect(body.offset).toBeTypeOf('number')
+			expect(body.limit).toEqual(1000)
+			return HttpResponse.json({
+				data: runTestCases,
+				total: runTestCases.length,
+				offset: 0,
+				limit: 1000,
+			})
+		}
+	),
+	http.post(`${baseURL}/api/public/v0/project/${projectCode}/tcase/batch`, async ({ request }) => {
 		expect(request.headers.get('Authorization')).toEqual('Bearer QAS_TOKEN')
 
 		if (!createTCasesResponse) {
@@ -77,6 +85,7 @@ const server = setupServer(
 		}
 
 		const body = (await request.json()) as CreateTCasesRequest
+		createdTCaseTitles.push(...body.tcases.map((t) => t.title))
 		if (body.tcases.length !== createTCasesResponse.tcases.length) {
 			return HttpResponse.json(
 				{
@@ -97,10 +106,10 @@ const server = setupServer(
 		if (createRunTitleConflict) {
 			return HttpResponse.json(
 				{
-					message: 'run title must be unique within the milestone, conflicting run id: 1',
+					message: 'run title must be unique within the milestone, conflicting run ID: 1',
 				},
 				{
-					status: 403,
+					status: 409,
 				}
 			)
 		}
@@ -109,12 +118,21 @@ const server = setupServer(
 			id: parseInt(runId),
 		})
 	}),
-	http.get(`${baseURL}/api/public/v0/project/${projectCode}/run/${runId}/tcase`, ({ request }) => {
-		expect(request.headers.get('Authorization')).toEqual('Bearer QAS_TOKEN')
-		return HttpResponse.json({
-			tcases: runTestCases,
-		})
-	}),
+	http.get(
+		`${baseURL}/api/public/v0/project/${projectCode}/run/${runId}/tcase/paginated`,
+		({ request }) => {
+			expect(request.headers.get('Authorization')).toEqual('Bearer QAS_TOKEN')
+			const searchParams = new URL(request.url).searchParams
+			expect(searchParams.get('offset')).toEqual('0')
+			expect(searchParams.get('limit')).toEqual('1000')
+			return HttpResponse.json({
+				data: runTestCases,
+				total: runTestCases.length,
+				offset: 0,
+				limit: 1000,
+			})
+		}
+	),
 	http.post(
 		new RegExp(`${baseURL}/api/public/v0/project/${projectCode}/run/${runId}/result/batch`),
 		({ request }) => {
@@ -160,7 +178,7 @@ const countFileUploadApiCalls = () =>
 const countResultUploadApiCalls = () =>
 	countMockedApiCalls(server, (req) => new URL(req.url).pathname.endsWith('/result/batch'))
 const countCreateTCasesApiCalls = () =>
-	countMockedApiCalls(server, (req) => new URL(req.url).pathname.endsWith('/tcase/bulk'))
+	countMockedApiCalls(server, (req) => new URL(req.url).pathname.endsWith('/tcase/batch'))
 const countCreateRunApiCalls = () =>
 	countMockedApiCalls(server, (req) =>
 		new URL(req.url).pathname.endsWith(`/project/${projectCode}/run`)
@@ -191,6 +209,12 @@ const getMappingFiles = () =>
 	new Set(
 		readdirSync('.').filter((f) => f.startsWith('qasphere-automapping-') && f.endsWith('.txt'))
 	)
+
+const readNewMappingLines = (existingMappingFiles?: Set<string>) => {
+	const newFiles = [...getMappingFiles()].filter((f) => !existingMappingFiles?.has(f))
+	expect(newFiles).toHaveLength(1)
+	return readFileSync(newFiles[0], 'utf8').split('\n')
+}
 
 const cleanupGeneratedMappingFiles = (existingMappingFiles?: Set<string>) => {
 	const currentFiles = getMappingFiles()
@@ -574,6 +598,7 @@ fileTypesWithAllure.forEach((fileType) => {
 				cleanupGeneratedMappingFiles(existingMappingFiles)
 				existingMappingFiles = undefined
 				createTCasesResponse = null
+				createdTCaseTitles = []
 				overriddenGetPaginatedTCasesResponse = null
 				overriddenGetFoldersResponse = null
 			})
@@ -595,6 +620,11 @@ fileTypesWithAllure.forEach((fileType) => {
 				)
 				expect(numCreateTCasesCalls()).toBe(1)
 				expect(numResultUploadCalls()).toBe(3) // 3 results total
+				expect(createdTCaseTitles).toHaveLength(2)
+				expect(readNewMappingLines(existingMappingFiles)).toEqual([
+					`TEST-006: ${createdTCaseTitles[0]}`,
+					`TEST-007: ${createdTCaseTitles[1]}`,
+				])
 			})
 
 			test('Should not create new test case if one with same title already exists', async () => {
@@ -631,6 +661,10 @@ fileTypesWithAllure.forEach((fileType) => {
 				)
 				expect(numCreateTCasesCalls()).toBe(1)
 				expect(numResultUploadCalls()).toBe(3) // 3 results total
+				expect(createdTCaseTitles).toHaveLength(1)
+				expect(readNewMappingLines(existingMappingFiles)).toEqual([
+					`TEST-007: ${createdTCaseTitles[0]}`,
+				])
 			})
 
 			test('Should not create new test cases if all results have valid markers', async () => {
@@ -645,6 +679,127 @@ fileTypesWithAllure.forEach((fileType) => {
 				expect(numResultUploadCalls()).toBe(5) // 5 results total
 			})
 		})
+	})
+})
+
+describe('Test case creation that cannot complete', () => {
+	let existingMappingFiles: Set<string> | undefined = undefined
+	let reportDir = ''
+
+	// A JUnit report with one passing test for each name
+	const writeReport = (names: string[]) => {
+		const attrs = `tests="${names.length}" failures="0" skipped="0" errors="0" time="1"`
+		const testcases = names
+			.map((name) => `<testcase name="${name}" classname="generated" time="1"></testcase>`)
+			.join('\n')
+		const file = join(reportDir, 'report.xml')
+		writeFileSync(
+			file,
+			`<testsuites name="" ${attrs}><testsuite name="generated" ${attrs}>${testcases}</testsuite></testsuites>`
+		)
+		return file
+	}
+
+	const captureErrorOutput = () => {
+		const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+		return () => spy.mock.calls.map((c) => c.join(' ')).join('\n')
+	}
+
+	beforeEach(() => {
+		existingMappingFiles = getMappingFiles()
+		reportDir = mkdtempSync(join(tmpdir(), 'qas-upload-test-'))
+	})
+
+	afterEach(() => {
+		cleanupGeneratedMappingFiles(existingMappingFiles)
+		rmSync(reportDir, { recursive: true })
+		createTCasesResponse = null
+		createdTCaseTitles = []
+		vi.restoreAllMocks()
+	})
+
+	test('Should write the mapping file of the batches created before a failed one', async () => {
+		let numBatches = 0
+		server.use(
+			http.post(
+				`${baseURL}/api/public/v0/project/${projectCode}/tcase/batch`,
+				async ({ request }) => {
+					if (++numBatches > 1) {
+						return HttpResponse.json({ message: 'Could not create' }, { status: 400 })
+					}
+					const body = (await request.json()) as CreateTCasesRequest
+					return HttpResponse.json({
+						tcases: body.tcases.map((_, i) => ({ id: `new-${i}`, seq: 100 + i })),
+					})
+				}
+			)
+		)
+		const numCreateRunCalls = countCreateRunApiCalls()
+		// One more than a batch holds
+		const names = Array.from({ length: 1001 }, (_, i) => `Generated case ${i + 1}`)
+
+		await expect(
+			run(`junit-upload --project-code ${projectCode} --create-tcases ${writeReport(names)}`)
+		).rejects.toThrowError('Could not create')
+
+		expect(numBatches).toBe(2)
+		expect(numCreateRunCalls()).toBe(0)
+		const mappingLines = readNewMappingLines(existingMappingFiles)
+		expect(mappingLines).toHaveLength(1000)
+		expect(mappingLines[0]).toBe('TEST-100: Generated case 1')
+		expect(mappingLines[999]).toBe('TEST-1099: Generated case 1000')
+	})
+
+	test('Should not write a mapping file when the first batch fails', async () => {
+		server.use(
+			http.post(`${baseURL}/api/public/v0/project/${projectCode}/tcase/batch`, () =>
+				HttpResponse.json({ message: 'Could not create' }, { status: 400 })
+			)
+		)
+		const numCreateRunCalls = countCreateRunApiCalls()
+
+		await expect(
+			run(`junit-upload --project-code ${projectCode} --create-tcases ${writeReport(['New case'])}`)
+		).rejects.toThrowError('Could not create')
+
+		expect(numCreateRunCalls()).toBe(0)
+		expect(getMappingFiles()).toEqual(existingMappingFiles)
+	})
+
+	const longName = `Long name ${'x'.repeat(600)}`
+
+	test('Should name a result whose name is too long for a test case title', async () => {
+		const numCreateTCasesCalls = countCreateTCasesApiCalls()
+		const errorOutput = captureErrorOutput()
+
+		await expect(
+			run(
+				`junit-upload --project-code ${projectCode} --create-tcases ${writeReport([longName, 'Short name'])}`
+			)
+		).rejects.toThrowError()
+
+		expect(numCreateTCasesCalls()).toBe(0)
+		expect(errorOutput()).toContain(
+			`Cannot create a test case for "${longName.slice(0, 80)}…" in ${join(reportDir, 'report.xml')}: title must be at most 511 characters (the name has 610)`
+		)
+		expect(errorOutput()).toContain('use --force to skip it')
+	})
+
+	test('Should skip a result whose name is too long with --force', async () => {
+		const numResultUploadCalls = countResultUploadApiCalls()
+		const errorOutput = captureErrorOutput()
+		createTCasesResponse = { tcases: [{ id: '6', seq: 6 }] }
+
+		await run(
+			`junit-upload --project-code ${projectCode} --create-tcases --force ${writeReport([longName, 'Short name'])}`
+		)
+
+		expect(createdTCaseTitles).toEqual(['Short name'])
+		expect(numResultUploadCalls()).toBe(1)
+		expect(errorOutput()).toContain('title must be at most 511 characters')
+		expect(errorOutput()).toContain('Skipping its result')
+		// Reported once, not again as a result that matches no test case
+		expect(errorOutput()).not.toContain('does not match any test cases')
 	})
 })
 

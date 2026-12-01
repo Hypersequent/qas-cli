@@ -9,6 +9,7 @@ import {
 	createFolder,
 	createTCase,
 	testRejectsInvalidIdentifier,
+	expectValidationError,
 } from '../test-helper'
 
 const runCommand = <T = unknown>(...args: string[]) =>
@@ -38,17 +39,39 @@ describe('mocked', () => {
 		expect(result).toEqual({ count: 42 })
 	})
 
-	test('passes recursive param as query parameter', async ({ project }) => {
-		await runCommand('--project-code', project.code, '--folders', '1,2', '--recursive')
+	test('passes filters as query parameters', async ({ project }) => {
+		await runCommand(
+			'--project-code',
+			project.code,
+			'--folders',
+			'1, 2,',
+			'--recursive',
+			'--search',
+			'login',
+			'--types',
+			'standalone, template',
+			'--priorities',
+			'low, high'
+		)
 		expect(lastParams.projectCode).toBe(project.code)
 		expect(lastUrl).not.toBeNull()
 		expect(lastUrl!.searchParams.get('recursive')).toEqual('true')
 		expect(lastUrl!.searchParams.getAll('folders')).toEqual(['1', '2'])
+		expect(lastUrl!.searchParams.get('search')).toEqual('login')
+		expect(lastUrl!.searchParams.getAll('types')).toEqual(['standalone', 'template'])
+		expect(lastUrl!.searchParams.getAll('priorities')).toEqual(['low', 'high'])
 	})
 })
 
 describe('validation errors', () => {
 	testRejectsInvalidIdentifier(runCommand, 'project-code', 'code')
+
+	test.each(['folders', 'tags'])('rejects a non-integer in --%s', async (option) => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', `--${option}`, '1,a'),
+			new RegExp(`--${option}: ${option}\\.1: .*expected number`)
+		)
+	})
 })
 
 test('counts test cases on live server', { tags: ['live'] }, async ({ project }) => {

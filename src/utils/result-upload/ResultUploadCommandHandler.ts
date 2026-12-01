@@ -6,7 +6,9 @@ import { parseRunUrl, printErrorThenExit, processTemplate } from '../misc'
 import { MarkerParser } from './MarkerParser'
 import { Api, createApi } from '../../api'
 import type { AuthConfig } from '../credentials'
-import { TCase } from '../../api/tcases'
+import { MAX_BULK_ITEMS } from '../../api/schemas'
+import { iteratePages } from '../../api/utils'
+import { CreateTCasesResponse, TCase, tcaseTitleSchema } from '../../api/tcases'
 import { ParseResult, TestCaseMarker, TestCaseResult } from './types'
 import { DuplicateTCaseMapping, TCaseTarget, mapResolvedResultsToTCases } from './mapping'
 import { ResultUploader } from './ResultUploader'
@@ -65,11 +67,11 @@ interface TestCaseResultWithSeqAndFile {
 
 type PendingTCaseCreations = Record<string, TestCaseResult[]>
 
-// Must not exceed the server-side pagination cap of 5000
-const DEFAULT_PAGE_SIZE = 5000
 export const DEFAULT_FOLDER_TITLE = 'cli-import'
 const DEFAULT_TCASE_TAGS = ['cli-import']
 const DEFAULT_MAPPING_FILENAME_TEMPLATE = 'qasphere-automapping-{YYYY}{MM}{DD}-{HH}{mm}{ss}.txt'
+// Longer result names are cut in messages
+const MAX_NAME_LENGTH_IN_MESSAGE = 80
 const commandTypeParsers: Record<UploadCommandType, Parser> = {
 	'junit-upload': parseJUnitXml,
 	'playwright-json-upload': parsePlaywrightJson,
@@ -235,23 +237,17 @@ export class ResultUploadCommandHandler {
 				this.markerParser.formatMarker(projectCode, v)
 			)
 
-			for (let offset = 0; ; offset += DEFAULT_PAGE_SIZE) {
-				const response = await this.api.testCases.getBySeq(projectCode, {
-					seqIds: tcaseMarkers,
-					offset,
-					limit: DEFAULT_PAGE_SIZE,
-				})
-
-				for (const tcase of response.data) {
+			// Keep only what the upload needs of each page, so the full test cases can be freed
+			const pages = iteratePages((page) =>
+				this.api.testCases.getBySeq(projectCode, { seqIds: tcaseMarkers, ...page })
+			)
+			for await (const tcases of pages) {
+				for (const tcase of tcases) {
 					apiTCasesMap[tcase.seq] = {
 						id: tcase.id,
 						seq: tcase.seq,
 						title: tcase.title,
 					}
-				}
-
-				if (response.data.length < DEFAULT_PAGE_SIZE) {
-					break
 				}
 			}
 		}
@@ -259,6 +255,7 @@ export class ResultUploadCommandHandler {
 		// Now validate that the test cases with found sequence numbers actually exist
 		const tcaseIds: string[] = []
 		const tcasesToCreateMap: PendingTCaseCreations = {}
+		const uncreatableResults = new Set<TestCaseResult>()
 		for (const { seq, file, result } of resultsWithSeqAndFile) {
 			if (seq && apiTCasesMap[seq]) {
 				tcaseIds.push(apiTCasesMap[seq].id)
@@ -266,6 +263,22 @@ export class ResultUploadCommandHandler {
 			}
 
 			if (this.args.createTcases) {
+				// The result's name becomes the test case title, so it must be a valid one
+				const title = tcaseTitleSchema.safeParse(result.name)
+				if (!title.success) {
+					const name =
+						result.name.length > MAX_NAME_LENGTH_IN_MESSAGE
+							? `${result.name.slice(0, MAX_NAME_LENGTH_IN_MESSAGE)}…`
+							: result.name
+					const message = `Cannot create a test case for "${name}" in ${file}: ${title.error.issues[0].message} (the name has ${result.name.length})`
+					if (shouldFailOnInvalid) {
+						return printErrorThenExit(`${message}. Shorten the name, or use --force to skip it`)
+					}
+					console.error(`${chalk.yellow('Warning:')} ${message}. Skipping its result`)
+					uncreatableResults.add(result)
+					continue
+				}
+
 				const tcaseResults = tcasesToCreateMap[result.name] || []
 				tcaseResults.push(result)
 				tcasesToCreateMap[result.name] = tcaseResults
@@ -276,6 +289,13 @@ export class ResultUploadCommandHandler {
 				return printErrorThenExit(
 					`Test case name "${result.name}" in ${file} does not contain valid sequence number with project code (e.g., ${projectCode}-123)`
 				)
+			}
+		}
+
+		if (uncreatableResults.size > 0) {
+			// Already reported above, so they must not be reported again as unmatched results
+			for (const fileResult of fileResults) {
+				fileResult.results = fileResult.results.filter((r) => !uncreatableResults.has(r))
 			}
 		}
 
@@ -380,22 +400,13 @@ export class ResultUploadCommandHandler {
 	private async getReusableTCasesInDefaultFolder(projectCode: string, tcasesToCreate: string[]) {
 		// First fetch the default folder ID where we are creating new test cases.
 		// Ideally, there shouldn't be the need to fetch more than one page.
-		let defaultFolderId = null
-		for (let offset = 0; ; offset += DEFAULT_PAGE_SIZE) {
-			const response = await this.api.folders.getPaginated(projectCode, {
-				search: DEFAULT_FOLDER_TITLE,
-				offset,
-				limit: DEFAULT_PAGE_SIZE,
-			})
-
-			for (const folder of response.data) {
-				if (folder.title === DEFAULT_FOLDER_TITLE && !folder.parentId) {
-					defaultFolderId = folder.id
-					break
-				}
-			}
-
-			if (defaultFolderId || response.data.length < DEFAULT_PAGE_SIZE) {
+		let defaultFolderId: number | undefined
+		const folderPages = iteratePages((page) =>
+			this.api.folders.list(projectCode, { search: DEFAULT_FOLDER_TITLE, ...page })
+		)
+		for await (const folders of folderPages) {
+			defaultFolderId = folders.find((f) => f.title === DEFAULT_FOLDER_TITLE && !f.parentId)?.id
+			if (defaultFolderId) {
 				break
 			}
 		}
@@ -405,15 +416,13 @@ export class ResultUploadCommandHandler {
 			return reusableTCases
 		}
 
+		const folderId = defaultFolderId
 		const pendingTitles = new Set(tcasesToCreate)
-		for (let offset = 0; pendingTitles.size > 0; offset += DEFAULT_PAGE_SIZE) {
-			const response = await this.api.testCases.getPaginated(projectCode, {
-				folders: [defaultFolderId],
-				offset,
-				limit: DEFAULT_PAGE_SIZE,
-			})
-
-			for (const tcase of response.data) {
+		const tcasePages = iteratePages((page) =>
+			this.api.testCases.list(projectCode, { folders: [folderId], ...page })
+		)
+		for await (const tcases of tcasePages) {
+			for (const tcase of tcases) {
 				if (!pendingTitles.has(tcase.title)) {
 					continue
 				}
@@ -421,7 +430,7 @@ export class ResultUploadCommandHandler {
 				pendingTitles.delete(tcase.title)
 			}
 
-			if (response.data.length < DEFAULT_PAGE_SIZE) {
+			if (pendingTitles.size === 0) {
 				break
 			}
 		}
@@ -429,64 +438,49 @@ export class ResultUploadCommandHandler {
 		return reusableTCases
 	}
 
-	private async createNewTCases(projectCode: string, tcasesToCreate: string[]) {
+	/** Creates test cases with the given titles, returned in the same order. */
+	private async createNewTCases(projectCode: string, titles: string[]) {
 		console.log(chalk.blue(`Creating test cases for results with no test case markers`))
 
-		const apiTCasesMap = await this.getReusableTCasesInDefaultFolder(projectCode, tcasesToCreate)
-
-		// Reuse existing test cases with the same title from the default folder
-		const ret: { id: string; seq: number }[] = []
-		const idxToFill: number[] = []
-		const finalTCasesToCreate: string[] = []
-		for (let i = 0; i < tcasesToCreate.length; i++) {
-			const existingTcase = apiTCasesMap[tcasesToCreate[i]]
-			if (existingTcase) {
-				// TCase with this title already exists, reuse it
-				ret.push({ id: existingTcase.id, seq: existingTcase.seq })
-				continue
+		const tcases: CreateTCasesResponse['tcases'] = []
+		try {
+			for (let i = 0; i < titles.length; i += MAX_BULK_ITEMS) {
+				const response = await this.api.testCases.createBatch(projectCode, {
+					folderPath: [DEFAULT_FOLDER_TITLE],
+					tcases: titles
+						.slice(i, i + MAX_BULK_ITEMS)
+						.map((title) => ({ title, tags: DEFAULT_TCASE_TAGS })),
+				})
+				tcases.push(...response.tcases)
 			}
-
-			// Add a placeholder for the new test case. Will be updated later
-			ret.push({ id: '', seq: 0 })
-			finalTCasesToCreate.push(tcasesToCreate[i])
-			idxToFill.push(i)
+		} finally {
+			// Also when a batch failed: the test cases of the batches before it exist on the server
+			if (tcases.length > 0) {
+				this.reportCreatedTCases(projectCode, tcases, titles)
+			}
 		}
 
-		if (!finalTCasesToCreate.length) {
-			console.log(
-				chalk.blue(
-					`Reusing ${ret.length} test cases with same title from "${DEFAULT_FOLDER_TITLE}" folder, no new test cases created`
-				)
-			)
-			return ret
-		}
+		return tcases
+	}
 
-		// Create new test cases and update the placeholders with the actual test case IDs
-		const { tcases } = await this.api.testCases.createBatch(projectCode, {
-			folderPath: [DEFAULT_FOLDER_TITLE],
-			tcases: finalTCasesToCreate.map((title) => ({ title, tags: DEFAULT_TCASE_TAGS })),
-		})
-
+	/** Logs the created test cases, the first of `titles`, and writes their mapping file. */
+	private reportCreatedTCases(
+		projectCode: string,
+		tcases: CreateTCasesResponse['tcases'],
+		titles: string[]
+	) {
 		console.log(
-			chalk.green(
-				`Created ${tcases.length} new test cases in folder "${DEFAULT_FOLDER_TITLE}"${
-					ret.length > tcases.length
-						? ` and reused ${ret.length - tcases.length} test cases with same title`
-						: ''
-				}`
-			)
+			tcases.length < titles.length
+				? chalk.yellow(
+						`Created ${tcases.length} of ${titles.length} new test cases in folder "${DEFAULT_FOLDER_TITLE}" before the failure`
+					)
+				: chalk.green(`Created ${tcases.length} new test cases in folder "${DEFAULT_FOLDER_TITLE}"`)
 		)
-
-		for (let i = 0; i < idxToFill.length; i++) {
-			ret[idxToFill[i]] = tcases[i]
-		}
 
 		try {
 			const mappingFilename = processTemplate(DEFAULT_MAPPING_FILENAME_TEMPLATE)
 			const mappingLines = tcases
-				.map(
-					(t, i) => `${this.markerParser.formatMarker(projectCode, t.seq)}: ${tcasesToCreate[i]}`
-				)
+				.map((t, i) => `${this.markerParser.formatMarker(projectCode, t.seq)}: ${titles[i]}`)
 				.join('\n')
 
 			writeFileSync(mappingFilename, mappingLines)
@@ -504,8 +498,6 @@ export class ResultUploadCommandHandler {
 				)
 			)
 		}
-
-		return ret
 	}
 
 	private async createNewRun(projectCode: string, tcaseIds: string[]) {
@@ -533,7 +525,8 @@ export class ResultUploadCommandHandler {
 		} catch (error) {
 			// Check if the error is about conflicting run ID
 			const errorMessage = error instanceof Error ? error.message : String(error)
-			const conflictMatch = errorMessage.match(/conflicting run id: (\d+)$/)
+			// Case-insensitive, so a server that capitalizes "ID" still matches
+			const conflictMatch = errorMessage.match(/conflicting run id: (\d+)$/i)
 
 			if (conflictMatch) {
 				const existingRunId = Number(conflictMatch[1])

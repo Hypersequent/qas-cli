@@ -24,12 +24,15 @@ describe('mocked', () => {
 	let lastSearchParams: URLSearchParams | null = null
 
 	useMockServer(
-		http.get(`${baseURL}/api/public/v0/project/:projectCode/tcase`, ({ request, params }) => {
-			expect(request.headers.get('Authorization')).toEqual(`Bearer ${token}`)
-			lastParams = params
-			lastSearchParams = new URL(request.url).searchParams
-			return HttpResponse.json(mockResponse)
-		})
+		http.get(
+			`${baseURL}/api/public/v0/project/:projectCode/tcase/paginated`,
+			({ request, params }) => {
+				expect(request.headers.get('Authorization')).toEqual(`Bearer ${token}`)
+				lastParams = params
+				lastSearchParams = new URL(request.url).searchParams
+				return HttpResponse.json(mockResponse)
+			}
+		)
 	)
 
 	afterEach(() => {
@@ -44,11 +47,19 @@ describe('mocked', () => {
 	})
 
 	test('passes offset and limit as query parameters', async ({ project }) => {
-		await runCommand('--project-code', project.code, '--offset', '20', '--limit', '10')
+		const result = await runCommand(
+			'--project-code',
+			project.code,
+			'--offset',
+			'20',
+			'--limit',
+			'10'
+		)
 		expect(lastParams.projectCode).toBe(project.code)
 		expect(lastSearchParams).not.toBeNull()
 		expect(lastSearchParams!.get('offset')).toBe('20')
 		expect(lastSearchParams!.get('limit')).toBe('10')
+		expect(result).toEqual(mockResponse)
 	})
 
 	test('passes filter params', async ({ project }) => {
@@ -68,22 +79,51 @@ describe('mocked', () => {
 		expect(lastSearchParams!.get('search')).toBe('login')
 		expect(lastSearchParams!.getAll('folders')).toEqual(['1', '2'])
 	})
+
+	test('trims the items of comma-separated filters and drops empty ones', async ({ project }) => {
+		await runCommand(
+			'--project-code',
+			project.code,
+			'--folders',
+			'1, 2,',
+			'--tags',
+			'3, ,4',
+			'--priorities',
+			'low, high',
+			'--types',
+			'standalone, template',
+			'--include',
+			'steps, tags'
+		)
+		expect(lastSearchParams!.getAll('folders')).toEqual(['1', '2'])
+		expect(lastSearchParams!.getAll('tags')).toEqual(['3', '4'])
+		expect(lastSearchParams!.getAll('priorities')).toEqual(['low', 'high'])
+		expect(lastSearchParams!.getAll('types')).toEqual(['standalone', 'template'])
+		expect(lastSearchParams!.getAll('include')).toEqual(['steps', 'tags'])
+	})
 })
 
 describe('validation errors', () => {
 	testRejectsInvalidIdentifier(runCommand, 'project-code', 'code')
 
-	test('rejects --page 0', async () => {
+	test('rejects the removed --page option', async () => {
 		await expectValidationError(
-			() => runCommand('--project-code', 'PRJ', '--page', '0'),
-			/--page.*expected number to be >0/i
+			() => runCommand('--project-code', 'PRJ', '--page', '1'),
+			/Unknown argument: page/
 		)
 	})
 
-	test('rejects --page -1', async () => {
+	test.each(['folders', 'tags'])('rejects a non-integer in --%s', async (option) => {
 		await expectValidationError(
-			() => runCommand('--project-code', 'PRJ', '--page', '-1'),
-			/--page.*expected number to be >0/i
+			() => runCommand('--project-code', 'PRJ', `--${option}`, '1,a'),
+			new RegExp(`--${option}: ${option}\\.1: .*expected number`)
+		)
+	})
+
+	test('rejects --limit above 1000', async () => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--limit', '1001'),
+			/--limit.*must be at most 1000/
 		)
 	})
 
