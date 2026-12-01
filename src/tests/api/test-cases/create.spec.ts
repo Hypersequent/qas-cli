@@ -533,6 +533,28 @@ describe('validation errors', () => {
 		)
 	})
 
+	// The body field has another name than the flag that sets it
+	test('reports a title suffix on a standalone test case against --title-suffix-params', async () => {
+		await expectValidationError(
+			() =>
+				runCommand(
+					'--project-code',
+					'PRJ',
+					'--title',
+					'Test',
+					'--type',
+					'standalone',
+					'--folder-id',
+					'1',
+					'--priority',
+					'high',
+					'--title-suffix-params',
+					'browser'
+				),
+			/--title-suffix-params: filledTCaseTitleSuffixParams is only allowed for "template" test cases/
+		)
+	})
+
 	test('rejects --precondition-text and --precondition-id together', async () => {
 		await expectValidationError(
 			() =>

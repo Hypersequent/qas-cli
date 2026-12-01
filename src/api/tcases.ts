@@ -108,6 +108,11 @@ export interface TCase {
 	project?: Project
 }
 
+export const tcaseTitleSchema = z
+	.string()
+	.min(1, 'title must not be empty')
+	.max(511, 'title must be at most 511 characters')
+
 export const CreateTCasesBatchRequestSchema = z.object({
 	folderPath: z
 		.array(z.string().min(1, 'folder names must not be empty'))
@@ -115,10 +120,7 @@ export const CreateTCasesBatchRequestSchema = z.object({
 	tcases: z
 		.array(
 			z.object({
-				title: z
-					.string()
-					.min(1, 'title must not be empty')
-					.max(511, 'title must be at most 511 characters'),
+				title: tcaseTitleSchema,
 				tags: z
 					.array(
 						z
@@ -224,10 +226,7 @@ const fileSchema = z.object({
 
 export const CreateTCaseRequestSchema = z
 	.object({
-		title: z
-			.string()
-			.min(1, 'title must not be empty')
-			.max(511, 'title must be at most 511 characters'),
+		title: tcaseTitleSchema,
 		type: z.enum(['standalone', 'template']),
 		folderId: z.number().int().positive('folderId must be a positive integer'),
 		priority: z.enum(['low', 'medium', 'high']),
@@ -264,11 +263,7 @@ export const CreateTCaseRequestSchema = z
 export type CreateTCaseRequest = z.infer<typeof CreateTCaseRequestSchema>
 
 export const UpdateTCaseRequestSchema = z.object({
-	title: z
-		.string()
-		.min(1, 'title must not be empty')
-		.max(511, 'title must be at most 511 characters')
-		.optional(),
+	title: tcaseTitleSchema.optional(),
 	priority: z.enum(['low', 'medium', 'high']).optional(),
 	comment: z.string().optional(),
 	tags: z.array(tagTitleSchema).optional(),
@@ -294,6 +289,17 @@ export interface TCasesResponse {
 	tcases: TCaseRef[]
 }
 
+export interface TCaseResultLink {
+	id: number
+	resultId: number
+	/** null if the integration was deleted */
+	integrationId: string | null
+	integration: { id: string; name: string; type: string; config: object } | null
+	url: string
+	text: string
+	meta: { id: string } | null
+}
+
 export interface TCaseResult {
 	id: number
 	status: string
@@ -305,9 +311,12 @@ export interface TCaseResult {
 	isAutomated: boolean
 	internal: boolean
 	createdAt: string
-	author?: { id: number; name: string; email: string; avatar: string | null; role: string }
+	/** null unless requested with `include=author` */
+	author: { id: number; name: string; email: string; avatar: string | null; role: string } | null
+	/** null unless requested with `include=links`, and when the result has no links */
+	links: TCaseResultLink[] | null
+	/** Only with `include=run` */
 	run?: { id: number; title: string }
-	links?: { id: number; url: string; text: string }[]
 }
 
 // Test case references accept an ID, sequence number or legacy ID.

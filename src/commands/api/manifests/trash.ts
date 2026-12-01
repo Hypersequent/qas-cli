@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { trashResourceTypes, type ListTrashRequest } from '../../../api/trash'
 import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
-import { commonHelp, idListSchema, paginationOptions, projectCodeParam, splitList } from './utils'
+import { commonHelp, hqidListSchema, paginationOptions, projectCodeParam, splitList } from './utils'
 import type { ApiEndpointSpec } from '../types'
 
 const help = {
@@ -72,7 +72,15 @@ const restore: ApiEndpointSpec = {
 	describe: help.restore.describe,
 	bodyMode: 'json',
 	pathParams: [projectCodeParam],
-	fieldOptions: [{ name: 'ids', type: 'string', describe: help.ids, schema: idListSchema }],
+	fieldOptions: [
+		{
+			name: 'ids',
+			type: 'string',
+			describe: help.ids,
+			schema: hqidListSchema,
+			bodyKey: 'deleteLogIds',
+		},
+	],
 	transformFields: (fields) => ({ deleteLogIds: splitList(fields.ids) }),
 	check: (argv) =>
 		argv.body !== undefined || argv['body-file'] !== undefined || argv.ids !== undefined

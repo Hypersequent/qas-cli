@@ -267,39 +267,26 @@ describe('validation errors', () => {
 		)
 	})
 
-	test('rejects empty query plan object', async () => {
-		await expectValidationError(
-			() =>
-				runCommand(
-					'--project-code',
-					'PRJ',
-					'--title',
-					'Test',
-					'--type',
-					'static',
-					'--query-plans',
-					'[{}]'
-				),
-			/must specify at least one filter/
-		)
-	})
-
-	test('rejects unknown keys in query plan (strict mode)', async () => {
-		await expectValidationError(
-			() =>
-				runCommand(
-					'--project-code',
-					'PRJ',
-					'--title',
-					'Test',
-					'--type',
-					'static',
-					'--query-plans',
-					'[{"unknownKey": true}]'
-				),
-			/Unrecognized key/
-		)
-	})
+	// Unknown keys are dropped, so a misspelled filter leaves the plan empty
+	test.each(['[{}]', '[{"tcaseIDs": ["1"]}]'])(
+		'rejects a query plan without a filter: %s',
+		async (queryPlans) => {
+			await expectValidationError(
+				() =>
+					runCommand(
+						'--project-code',
+						'PRJ',
+						'--title',
+						'Test',
+						'--type',
+						'static',
+						'--query-plans',
+						queryPlans
+					),
+				/must specify at least one filter/
+			)
+		}
+	)
 
 	test('rejects invalid priority values', async () => {
 		await expectValidationError(

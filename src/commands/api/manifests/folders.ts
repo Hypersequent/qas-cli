@@ -10,13 +10,14 @@ import {
 import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
 import {
 	commonHelp,
-	idListSchema,
 	intIdParam,
 	intListSchema,
 	paginationOptions,
 	projectCodeParam,
+	requireFieldsOrBody,
 	splitIntList,
 	splitList,
+	tcaseRefListSchema,
 } from './utils'
 import type { ApiEndpointSpec } from '../types'
 
@@ -398,11 +399,7 @@ const move: ApiEndpointSpec = {
 			jsonParse: true,
 		},
 	],
-	check: (argv) => {
-		return argv.body !== undefined || argv['body-file'] !== undefined || argv.items !== undefined
-			? true
-			: 'Either --body, --body-file, or --items is required'
-	},
+	check: requireFieldsOrBody('new-parent-id', 'items'),
 	epilog: help.move.epilog,
 	examples: help.move.examples,
 	execute: async (api, { pathParams, body }) => {
@@ -468,7 +465,7 @@ const del: ApiEndpointSpec = {
 	pathParams: [projectCodeParam],
 	fieldOptions: [
 		{ name: 'folder-ids', type: 'string', describe: help['folder-ids'], schema: intListSchema },
-		{ name: 'tcase-ids', type: 'string', describe: help['tcase-ids'], schema: idListSchema },
+		{ name: 'tcase-ids', type: 'string', describe: help['tcase-ids'], schema: tcaseRefListSchema },
 	],
 	transformFields: (fields) => ({
 		folderIds: splitIntList(fields['folder-ids']),
