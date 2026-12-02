@@ -44,7 +44,7 @@ const help = {
 	'plan-ids': 'Comma-separated test plan IDs (e.g., "1,2"), at most 100.',
 	'run-id': 'ID of a run of the test plan.',
 	'run-title': 'New run title, 1-255 characters.',
-	'assignment-id': 'User to assign the run to; 0 unassigns it.',
+	'assignment-id': 'ID of the user to assign the run to (see projects users list); 0 unassigns it.',
 	'configuration-id': 'Configuration of the run; "" removes it.',
 	'query-plans': `JSON array with exactly one query plan, listing the "tcaseIds" (test case IDs, sequence numbers or legacy IDs) that replace the run's.\nExample: '[{"tcaseIds": ["12", "13"]}]'`,
 	'move-milestone-id': 'Milestone to move the test plans to; 0 takes them out of their milestone.',

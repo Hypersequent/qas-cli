@@ -154,6 +154,31 @@ describe('mocked', () => {
 		})
 	})
 
+	test('takes the test case get prints', async () => {
+		const tcase = {
+			id: 'tc1',
+			title: 'Copy',
+			type: 'standalone',
+			folderId: 1,
+			priority: 'low',
+			files: null,
+			links: null,
+			precondition: { id: 3, version: 1, type: 'standalone', text: 'Logged in' },
+			steps: [{ id: 9, version: 1, type: 'standalone', description: 'Click', expected: 'Opens' }],
+		}
+		await runCommand('--project-code', 'PRJ', '--body', JSON.stringify(tcase))
+		expect(lastRequest).toEqual({
+			title: 'Copy',
+			type: 'standalone',
+			folderId: 1,
+			priority: 'low',
+			files: null,
+			links: null,
+			precondition: { text: 'Logged in' },
+			steps: [{ description: 'Click', expected: 'Opens' }],
+		})
+	})
+
 	test('creates a test case with requirements, links and files', async ({ project }) => {
 		const requirements = [{ text: 'REQ-1', url: 'https://example.com/req/1' }, { text: 'REQ-2' }]
 		const links = [{ text: 'Docs', url: 'https://example.com/docs' }]

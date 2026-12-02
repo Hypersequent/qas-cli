@@ -89,8 +89,8 @@ export interface TCase {
 	priority: string
 	comment: string
 	precondition?: TCasePrecondition
-	files: TCaseFile[]
-	links: ProjectLink[]
+	files: TCaseFile[] | null
+	links: ProjectLink[] | null
 	authorId: number
 	isDraft: boolean
 	isLatestVersion: boolean
@@ -187,18 +187,44 @@ export const CountTCasesRequestSchema = TCaseFiltersSchema
 
 export type CountTCasesRequest = z.infer<typeof CountTCasesRequestSchema>
 
-const preconditionSchema = z.union([
-	z.object({ text: z.string() }),
-	z.object({ sharedPreconditionId: z.number().int().positive() }),
-])
+// `get` prints a shared step or precondition as {id, type: "shared", …}, which the API doesn't
+// take. Dropping its keys would lose the step, or copy the precondition as standalone text.
+const rejectSharedFromGet =
+	(refKey: 'sharedStepId' | 'sharedPreconditionId') => (value: unknown, ctx: z.RefinementCtx) => {
+		if (
+			typeof value === 'object' &&
+			value !== null &&
+			'type' in value &&
+			value.type === 'shared' &&
+			!(refKey in value)
+		) {
+			const id = 'id' in value ? JSON.stringify(value.id) : '<id>'
+			ctx.addIssue({ code: 'custom', message: `send a shared one as {"${refKey}": ${id}}` })
+		}
+	}
 
-const stepSchema = z.object({
-	description: z.string().optional(),
-	expected: z.string().optional(),
-	sharedStepId: z.number().int().positive().optional(),
-	// The API checks each item's shape; a step sent without data loses its test data.
-	data: z.array(z.unknown()).max(20, 'data must have at most 20 items').optional(),
-})
+const preconditionSchema = z
+	.unknown()
+	.superRefine(rejectSharedFromGet('sharedPreconditionId'))
+	.pipe(
+		z.union([
+			z.object({ text: z.string() }),
+			z.object({ sharedPreconditionId: z.number().int().positive() }),
+		])
+	)
+
+const stepSchema = z
+	.unknown()
+	.superRefine(rejectSharedFromGet('sharedStepId'))
+	.pipe(
+		z.object({
+			description: z.string().optional(),
+			expected: z.string().optional(),
+			sharedStepId: z.number().int().positive().optional(),
+			// The API checks each item's shape; a step sent without data loses its test data.
+			data: z.array(z.unknown()).max(20, 'data must have at most 20 items').optional(),
+		})
+	)
 
 export const StepsArraySchema = z.array(stepSchema)
 
@@ -254,8 +280,8 @@ export const CreateTCaseRequestSchema = z
 		precondition: preconditionSchema.optional(),
 		pos: z.number().int().nonnegative().optional(),
 		requirements: z.array(requirementRefSchema).optional(),
-		links: z.array(linkSchema).optional(),
-		files: z.array(fileSchema).optional(),
+		links: z.array(linkSchema).nullable().optional(),
+		files: z.array(fileSchema).nullable().optional(),
 		customFields: customFieldsSchema.optional(),
 		parameterValues: z.array(parameterValueSchema).optional(),
 		filledTCaseTitleSuffixParams: z.array(z.string()).optional(),
@@ -288,8 +314,8 @@ export const UpdateTCaseRequestSchema = z.object({
 	steps: z.array(stepSchema).optional(),
 	precondition: preconditionSchema.optional(),
 	requirements: z.array(requirementRefSchema).optional(),
-	links: z.array(linkSchema).optional(),
-	files: z.array(fileSchema).optional(),
+	links: z.array(linkSchema).nullable().optional(),
+	files: z.array(fileSchema).nullable().optional(),
 	customFields: customFieldsSchema.optional(),
 	parameterValues: z.array(parameterValueWithIdSchema).optional(),
 	filledTCaseTitleSuffixParams: z.array(z.string()).optional(),

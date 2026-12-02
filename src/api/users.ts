@@ -1,10 +1,15 @@
 import { jsonResponse, withJson } from './utils'
 
+// Has no ID: `projects users list` gives user IDs.
 export interface User {
-	id: number
 	email: string
 	name: string
 	role: string
+	authorizationTypes: string[]
+	totpEnabled: boolean
+	passkeyCount: number
+	createdAt: string
+	lastActivity: string | null
 }
 
 export interface MeUser {

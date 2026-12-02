@@ -56,6 +56,47 @@ describe('mocked', () => {
 		})
 	})
 
+	test('takes the test case get prints', async () => {
+		const tcase = {
+			id: 'tc1',
+			seq: 4,
+			type: 'standalone',
+			title: 'Login',
+			files: null,
+			links: null,
+			precondition: { id: 3, version: 1, type: 'standalone', text: 'Logged in' },
+			steps: [{ id: 9, version: 1, type: 'standalone', description: 'Click', expected: 'Opens' }],
+		}
+		await runCommand('--project-code', 'PRJ', '--tcase-id', 'tc1', '--body', JSON.stringify(tcase))
+		expect(lastRequest).toEqual({
+			title: 'Login',
+			files: null,
+			links: null,
+			precondition: { text: 'Logged in' },
+			steps: [{ description: 'Click', expected: 'Opens' }],
+		})
+	})
+
+	test.each([
+		{
+			body: {
+				precondition: { id: 42, type: 'shared', title: 'Logged in', text: '<p>Logged in</p>' },
+			},
+			error: /precondition: send a shared one as \{"sharedPreconditionId": 42\}/,
+		},
+		{
+			body: { steps: [{ id: 7, type: 'shared', title: 'Open the app', subSteps: [] }] },
+			error: /steps\.0: send a shared one as \{"sharedStepId": 7\}/,
+		},
+	])('rejects a shared item as get prints it: $error', async ({ body, error }) => {
+		await expectValidationError(
+			() =>
+				runCommand('--project-code', 'PRJ', '--tcase-id', 'tc1', '--body', JSON.stringify(body)),
+			error
+		)
+		expect(lastRequest).toBeNull()
+	})
+
 	test('updates with --precondition-text', async ({ project }) => {
 		await runCommand(
 			'--project-code',

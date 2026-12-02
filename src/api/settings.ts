@@ -10,7 +10,6 @@ export const STATUS_COLORS = [
 	'yellow',
 	'green',
 	'teal',
-	'indigo',
 	'purple',
 	'pink',
 ] as const

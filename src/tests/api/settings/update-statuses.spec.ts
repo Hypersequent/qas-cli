@@ -9,7 +9,7 @@ import {
 	expectValidationError,
 	testBodyInput,
 } from '../test-helper'
-import type { Status } from '../../../api/settings'
+import { STATUS_COLORS, type Status } from '../../../api/settings'
 
 const runCommand = <T = unknown>(...args: string[]) =>
 	runCli<T>('api', 'settings', 'update-statuses', ...args)
@@ -58,8 +58,11 @@ describe('mocked', () => {
 })
 
 describe('validation errors', () => {
-	test('rejects hex color values', async () => {
-		const statuses = [{ id: 'custom1', name: 'Retest', color: '#FF9800', isActive: true }]
+	test.each([
+		{ label: 'a hex color', color: '#FF9800' },
+		{ label: 'a color the API has no name for', color: 'indigo' },
+	])('rejects $label', async ({ color }) => {
+		const statuses = [{ id: 'custom1', name: 'Retest', color, isActive: true }]
 		await expectValidationError(
 			() => runCommand('--statuses', JSON.stringify(statuses)),
 			/color.*must be one of/i
@@ -69,18 +72,7 @@ describe('validation errors', () => {
 
 describe('live', { tags: ['live'] }, () => {
 	test('statuses use named colors', async () => {
-		const validColors = new Set([
-			'blue',
-			'gray',
-			'red',
-			'orange',
-			'yellow',
-			'green',
-			'teal',
-			'indigo',
-			'purple',
-			'pink',
-		])
+		const validColors = new Set<string>(STATUS_COLORS)
 		const statuses = await listStatuses()
 		expect(statuses.length).toBeGreaterThan(0)
 		for (const status of statuses) {
