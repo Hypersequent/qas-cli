@@ -5,13 +5,17 @@ import {
 	ResourceId,
 	httpUrlSchema,
 	linkSchema,
+	filterOpEnum,
+	maxChars,
 	paginationParams,
 	priorityEnum,
+	resultStatusEnum,
 	tcaseTypeEnum,
 	validateRequest,
+	DailyStatsRequestSchema,
+	type DailyStatsRequest,
 } from './schemas'
-import { appendSearchParams, jsonResponse, withJson } from './utils'
-import { resultStatusEnum } from './results'
+import { appendSearchParams, jsonResponse, withCustomFieldParams, withJson } from './utils'
 import type { Folder } from './folders'
 import type { Project, ProjectLink } from './projects'
 import type { Tag } from './tags'
@@ -111,7 +115,7 @@ export interface TCase {
 export const tcaseTitleSchema = z
 	.string()
 	.min(1, 'title must not be empty')
-	.max(511, 'title must be at most 511 characters')
+	.refine(maxChars(511), 'title must be at most 511 characters')
 
 export const CreateTCasesBatchRequestSchema = z.object({
 	folderPath: z
@@ -126,7 +130,7 @@ export const CreateTCasesBatchRequestSchema = z.object({
 						z
 							.string()
 							.min(1, 'tag must not be empty')
-							.max(255, 'tag must be at most 255 characters')
+							.refine(maxChars(255), 'tag must be at most 255 characters')
 					)
 					.optional(),
 			})
@@ -148,28 +152,38 @@ export const GetTCasesBySeqRequestSchema = z.object({
 
 export type GetTCasesBySeqRequest = z.infer<typeof GetTCasesBySeqRequestSchema>
 
-export const ListTCasesRequestSchema = z.object({
-	...paginationParams,
-	folders: z.array(z.number().int().positive()).optional(),
-	tags: z.array(z.number().int().positive()).optional(),
-	priorities: z.array(priorityEnum).optional(),
-	search: z.string().optional(),
+const idsSchema = z.array(z.number().int().positive()).optional()
+
+// The filters test-cases list and count share.
+const TCaseFiltersSchema = z.object({
+	search: z.string().refine(maxChars(255), 'search must be at most 255 characters').optional(),
 	types: z.array(tcaseTypeEnum).optional(),
+	folders: idsSchema,
+	recursive: z.boolean().optional(),
+	tags: idsSchema,
+	tagsFilterOp: filterOpEnum.optional(),
+	priorities: z.array(priorityEnum).optional(),
 	draft: z.boolean().optional(),
+	tcaseIds: z.array(z.string()).optional(),
+	templateTCaseIds: z.array(z.string()).optional(),
+	requirementIds: z.array(z.string()).optional(),
+	preconditionIds: idsSchema,
+	stepIds: idsSchema,
+	authorIds: idsSchema,
+	createdAfter: z.string().optional(),
+	createdBefore: z.string().optional(),
+	/** Values by custom field system name. */
+	customFields: z.record(z.string(), z.array(z.string())).optional(),
+})
+
+export const ListTCasesRequestSchema = TCaseFiltersSchema.extend({
+	...paginationParams,
 	include: z.array(z.string()).optional(),
 })
 
 export type ListTCasesRequest = z.infer<typeof ListTCasesRequestSchema>
 
-export const CountTCasesRequestSchema = z.object({
-	folders: z.array(z.number().int().positive()).optional(),
-	recursive: z.boolean().optional(),
-	tags: z.array(z.number().int().positive()).optional(),
-	priorities: z.array(priorityEnum).optional(),
-	search: z.string().optional(),
-	types: z.array(tcaseTypeEnum).optional(),
-	draft: z.boolean().optional(),
-})
+export const CountTCasesRequestSchema = TCaseFiltersSchema
 
 export type CountTCasesRequest = z.infer<typeof CountTCasesRequestSchema>
 
@@ -191,7 +205,7 @@ export const StepsArraySchema = z.array(stepSchema)
 const tagTitleSchema = z
 	.string()
 	.min(1, 'tag must not be empty')
-	.max(255, 'tag must be at most 255 characters')
+	.refine(maxChars(255), 'tag must be at most 255 characters')
 
 const customFieldValueSchema = z.object({
 	isDefault: z.boolean().optional(),
@@ -210,7 +224,10 @@ export const parameterValueWithIdSchema = z.object({
 })
 
 const requirementRefSchema = z.object({
-	text: z.string().min(1, 'text must not be empty').max(255, 'text must be at most 255 characters'),
+	text: z
+		.string()
+		.min(1, 'text must not be empty')
+		.refine(maxChars(255), 'text must be at most 255 characters'),
 	url: z.union([z.literal(''), httpUrlSchema]).optional(),
 })
 
@@ -431,20 +448,35 @@ export const createTCaseApi = (fetcher: typeof fetch) => {
 		list: async (projectCode: ResourceId, params?: ListTCasesRequest) => {
 			const validated = params ? validateRequest(params, ListTCasesRequestSchema) : {}
 			return fetcher(
-				appendSearchParams(`/api/public/v0/project/${projectCode}/tcase/paginated`, validated)
+				appendSearchParams(
+					`/api/public/v0/project/${projectCode}/tcase/paginated`,
+					withCustomFieldParams(validated)
+				)
 			).then((r) => jsonResponse<PaginatedResponse<TCase>>(r))
 		},
 
 		get: (projectCode: ResourceId, id: ResourceId) =>
-			fetcher(`/api/public/v0/project/${projectCode}/tcase/${id}`).then((r) =>
+			fetcher(`/api/public/v0/project/${projectCode}/tcase/${encodeURIComponent(id)}`).then((r) =>
 				jsonResponse<TCase>(r)
 			),
 
 		count: async (projectCode: ResourceId, params?: CountTCasesRequest) => {
 			const validated = params ? validateRequest(params, CountTCasesRequestSchema) : {}
 			return fetcher(
-				appendSearchParams(`/api/public/v0/project/${projectCode}/tcase/count`, validated)
+				appendSearchParams(
+					`/api/public/v0/project/${projectCode}/tcase/count`,
+					withCustomFieldParams(validated)
+				)
 			).then((r) => jsonResponse<{ count: number }>(r))
+		},
+
+		dailyStats: async (projectCode: ResourceId, params?: DailyStatsRequest) => {
+			const validated = params ? validateRequest(params, DailyStatsRequestSchema) : {}
+			return fetcher(
+				appendSearchParams(`/api/public/v0/project/${projectCode}/tcase/daily-stats`, validated)
+			).then((r) =>
+				jsonResponse<{ data: { date: string; count: number; countDelta: number }[] }>(r)
+			)
 		},
 
 		create: async (projectCode: ResourceId, req: CreateTCaseRequest) => {
@@ -457,7 +489,7 @@ export const createTCaseApi = (fetcher: typeof fetch) => {
 
 		update: async (projectCode: ResourceId, id: ResourceId, req: UpdateTCaseRequest) => {
 			const validated = validateRequest(req, UpdateTCaseRequestSchema)
-			return fetcher(`/api/public/v0/project/${projectCode}/tcase/${id}`, {
+			return fetcher(`/api/public/v0/project/${projectCode}/tcase/${encodeURIComponent(id)}`, {
 				method: 'PATCH',
 				body: JSON.stringify(validated),
 			}).then((r) => jsonResponse<{ message: string }>(r))
@@ -512,14 +544,15 @@ export const createTCaseApi = (fetcher: typeof fetch) => {
 		},
 
 		getVersion: (projectCode: ResourceId, id: ResourceId, version: number) =>
-			fetcher(`/api/public/v0/project/${projectCode}/tcase/${id}/version/${version}`).then((r) =>
-				jsonResponse<TCase>(r)
-			),
+			fetcher(
+				`/api/public/v0/project/${projectCode}/tcase/${encodeURIComponent(id)}/version/${version}`
+			).then((r) => jsonResponse<TCase>(r)),
 
 		rollback: (projectCode: ResourceId, id: ResourceId, version: number) =>
-			fetcher(`/api/public/v0/project/${projectCode}/tcase/${id}/version/${version}/rollback`, {
-				method: 'POST',
-			}).then((r) => jsonResponse<TCase>(r)),
+			fetcher(
+				`/api/public/v0/project/${projectCode}/tcase/${encodeURIComponent(id)}/version/${version}/rollback`,
+				{ method: 'POST' }
+			).then((r) => jsonResponse<TCase>(r)),
 
 		listResults: async (
 			projectCode: ResourceId,
@@ -529,7 +562,7 @@ export const createTCaseApi = (fetcher: typeof fetch) => {
 			const validated = params ? validateRequest(params, ListTCaseResultsRequestSchema) : {}
 			return fetcher(
 				appendSearchParams(
-					`/api/public/v0/project/${projectCode}/tcase/${id}/result/paginated`,
+					`/api/public/v0/project/${projectCode}/tcase/${encodeURIComponent(id)}/result/paginated`,
 					validated
 				)
 			).then((r) => jsonResponse<PaginatedResponse<TCaseResult>>(r))

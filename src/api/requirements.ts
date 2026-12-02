@@ -4,6 +4,7 @@ import {
 	PaginatedResponse,
 	ResourceId,
 	httpUrlSchema,
+	maxChars,
 	paginationParams,
 	validateRequest,
 } from './schemas'
@@ -36,12 +37,14 @@ export type ListRequirementsRequest = z.infer<typeof ListRequirementsRequestSche
 const requirementText = z
 	.string()
 	.min(1, 'text must not be empty')
-	.max(255, 'text must be at most 255 characters')
+	.refine(maxChars(255), 'text must be at most 255 characters')
 
 // "" is allowed on update, where it clears the URL
 const requirementUrl = z.union([z.literal(''), httpUrlSchema])
 
-const integrationIssueId = z.string().max(255, 'integrationIssueId must be at most 255 characters')
+const integrationIssueId = z
+	.string()
+	.refine(maxChars(255), 'integrationIssueId must be at most 255 characters')
 
 export const CreateRequirementRequestSchema = z.object({
 	text: requirementText,

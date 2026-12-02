@@ -45,6 +45,23 @@ export function validateRequest<T>(value: unknown, schema: ZodType<T>): T {
 	}
 }
 
+/**
+ * Checks a string's length as the API counts it, in characters, so an emoji counts once. Older
+ * zod 4 releases count UTF-16 units in z.string().max().
+ */
+export const maxChars = (max: number) => (value: string) => [...value].length <= max
+
+export const dateOnlySchema = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a UTC day as YYYY-MM-DD')
+
+export const DailyStatsRequestSchema = z.object({
+	startDate: dateOnlySchema.optional(),
+	endDate: dateOnlySchema.optional(),
+})
+
+export type DailyStatsRequest = z.infer<typeof DailyStatsRequestSchema>
+
 export const sortFieldParam = z.string().optional()
 export const sortOrderParam = z.enum(['asc', 'desc']).optional()
 export type SortOrder = z.infer<typeof sortOrderParam>
@@ -76,12 +93,34 @@ export const paginationParams = {
 // The API takes http and https URLs only.
 export const httpUrlSchema = z
 	.url({ protocol: /^https?$/, error: 'must be an http or https URL' })
-	.max(255, 'must be at most 255 characters')
+	.refine(maxChars(255), 'must be at most 255 characters')
 export const linkSchema = z.object({
-	text: z.string().min(1, 'text must not be empty').max(255, 'text must be at most 255 characters'),
+	text: z
+		.string()
+		.min(1, 'text must not be empty')
+		.refine(maxChars(255), 'text must be at most 255 characters'),
 	url: httpUrlSchema,
 })
 export const priorityEnum = z.enum(['low', 'medium', 'high'])
+export const resultStatusEnum = z.enum([
+	'passed',
+	'failed',
+	'blocked',
+	'skipped',
+	'open',
+	'custom1',
+	'custom2',
+	'custom3',
+	'custom4',
+])
+// How several values of one filter combine.
+export const filterOpEnum = z.enum(['or', 'and', 'not'])
+export const automationResultEnum = z.enum([
+	'automated_passing',
+	'automated_failing',
+	'has_automated',
+	'has_manual',
+])
 export const tcaseTypeEnum = z.enum(['standalone', 'template', 'filled'])
 export const resourceIdSchema = z
 	.string()

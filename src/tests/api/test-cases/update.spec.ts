@@ -279,7 +279,7 @@ describe('validation errors', () => {
 		'--body',
 		JSON.stringify({ title: 'Updated' }),
 	])
-	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'resource', [
+	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'tcaseRef', [
 		'--project-code',
 		'PRJ',
 		'--body',

@@ -56,7 +56,7 @@ describe('validation errors', () => {
 		'--tcase-version',
 		'1',
 	])
-	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'resource', [
+	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'tcaseRef', [
 		'--project-code',
 		'PRJ',
 		'--tcase-version',

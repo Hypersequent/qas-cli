@@ -32,17 +32,18 @@ describe('mocked', () => {
 		lastParams = {}
 	})
 
-	test('gets a test case by ID', async ({ project }) => {
-		const result = await runCommand('--project-code', project.code, '--tcase-id', 'tc1')
+	// A legacy ID can hold characters that need encoding in the path.
+	test.for(['tc1', 'TC.12: Login #1?'])('gets a test case by %s', async (ref, { project }) => {
+		const result = await runCommand('--project-code', project.code, '--tcase-id', ref)
 		expect(lastParams.projectCode).toBe(project.code)
-		expect(lastParams.id).toBe('tc1')
+		expect(lastParams.id).toBe(ref)
 		expect(result).toEqual(mockTCase)
 	})
 })
 
 describe('validation errors', () => {
 	testRejectsInvalidIdentifier(runCommand, 'project-code', 'code', ['--tcase-id', 'tc1'])
-	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'resource', ['--project-code', 'PRJ'])
+	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'tcaseRef', ['--project-code', 'PRJ'])
 })
 
 test('gets a test case on live server', { tags: ['live'] }, async ({ project }) => {

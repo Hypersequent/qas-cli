@@ -3,6 +3,7 @@ import {
 	PaginatedResponse,
 	ResourceId,
 	linkSchema,
+	maxChars,
 	paginationParams,
 	validateRequest,
 } from './schemas'
@@ -56,14 +57,17 @@ export const CreateProjectRequestSchema = z.object({
 	code: z
 		.string()
 		.min(2, 'code must be at least 2 characters')
-		.max(5, 'code must be at most 5 characters')
+		.refine(maxChars(5), 'code must be at most 5 characters')
 		.regex(/^[a-zA-Z0-9]+$/, 'code must contain only alphanumeric characters'),
 	title: z
 		.string()
 		.min(1, 'title must not be empty')
-		.max(255, 'title must be at most 255 characters'),
+		.refine(maxChars(255), 'title must be at most 255 characters'),
 	links: projectLinksSchema.optional(),
-	overviewTitle: z.string().max(255, 'overviewTitle must be at most 255 characters').optional(),
+	overviewTitle: z
+		.string()
+		.refine(maxChars(255), 'overviewTitle must be at most 255 characters')
+		.optional(),
 	overviewDescription: z.string().optional(),
 })
 
@@ -75,7 +79,7 @@ export const projectTeamMembersSchema = z.array(
 		role: z
 			.string()
 			.min(1, 'role must not be empty')
-			.max(255, 'role must be at most 255 characters'),
+			.refine(maxChars(255), 'role must be at most 255 characters'),
 		pos: z.number().int().nonnegative().optional(),
 	})
 )
