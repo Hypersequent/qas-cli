@@ -3,6 +3,7 @@ import {
 	MessageResponse,
 	PaginatedResponse,
 	ResourceId,
+	maxChars,
 	paginationParams,
 	validateRequest,
 } from './schemas'
@@ -26,7 +27,7 @@ export type ListConfigurationsRequest = z.infer<typeof ListConfigurationsRequest
 export const configurationTitleSchema = z
 	.string()
 	.min(1, 'title must not be empty')
-	.max(64, 'title must be at most 64 characters')
+	.refine(maxChars(64), 'title must be at most 64 characters')
 
 export const ConfigurationRequestSchema = z.object({ title: configurationTitleSchema })
 

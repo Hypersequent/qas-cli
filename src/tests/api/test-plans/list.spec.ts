@@ -56,7 +56,7 @@ describe('mocked', () => {
 			'--closed',
 			'false',
 			'--milestone-ids',
-			'1,2',
+			'0,2',
 			'--limit',
 			'20',
 			'--sort-field',
@@ -66,7 +66,7 @@ describe('mocked', () => {
 		)
 		expect(lastParams.projectCode).toBe(project.code)
 		expect(lastSearchParams!.get('closed')).toBe('false')
-		expect(lastSearchParams!.getAll('milestoneIds')).toEqual(['1', '2'])
+		expect(lastSearchParams!.getAll('milestoneIds')).toEqual(['0', '2'])
 		expect(lastSearchParams!.get('limit')).toBe('20')
 		expect(lastSearchParams!.get('sortField')).toBe('closed_at')
 		expect(lastSearchParams!.get('sortOrder')).toBe('asc')

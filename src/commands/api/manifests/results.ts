@@ -5,7 +5,6 @@ import {
 	type CreateResultRequest,
 	type UpdateResultRequest,
 } from '../../../api/results'
-import { resourceIdSchema } from '../../../api/schemas'
 import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
 import {
 	commonHelp,
@@ -15,6 +14,7 @@ import {
 	projectCodeParam,
 	requireAnyFieldOrBody,
 	splitIntList,
+	tcaseRefSchema,
 } from './utils'
 import type { ApiEndpointSpec } from '../types'
 
@@ -117,20 +117,6 @@ const runIdParam = {
 
 const resultIdParam = intIdParam('result-id', help['result-id'])
 
-const dailyStats: ApiEndpointSpec = {
-	id: 'results.daily-stats',
-	commandPath: ['results', 'daily-stats'],
-	describe: help.dailyStats.describe,
-	bodyMode: 'none',
-	pathParams: [projectCodeParam],
-	queryOptions: dailyStatsOptions,
-	epilog: help.dailyStats.epilog,
-	examples: help.dailyStats.examples,
-	execute: async (api, { pathParams, query }) => {
-		printJson(await api.results.dailyStats(pathParams['project-code'], query))
-	},
-}
-
 const get: ApiEndpointSpec = {
 	id: 'results.get',
 	commandPath: ['results', 'get'],
@@ -150,6 +136,20 @@ const get: ApiEndpointSpec = {
 	},
 }
 
+const dailyStats: ApiEndpointSpec = {
+	id: 'results.daily-stats',
+	commandPath: ['results', 'daily-stats'],
+	describe: help.dailyStats.describe,
+	bodyMode: 'none',
+	pathParams: [projectCodeParam],
+	queryOptions: dailyStatsOptions,
+	epilog: help.dailyStats.epilog,
+	examples: help.dailyStats.examples,
+	execute: async (api, { pathParams, query }) => {
+		printJson(await api.results.dailyStats(pathParams['project-code'], query))
+	},
+}
+
 const create: ApiEndpointSpec = {
 	id: 'results.create',
 	commandPath: ['results', 'create'],
@@ -163,7 +163,7 @@ const create: ApiEndpointSpec = {
 			describe: help['run-id'],
 			schema: z.number().int().positive('must be a positive integer'),
 		},
-		{ name: 'tcase-id', type: 'string', describe: help['tcase-id'], schema: resourceIdSchema },
+		{ name: 'tcase-id', type: 'string', describe: help['tcase-id'], schema: tcaseRefSchema },
 	],
 	fieldOptions: [
 		{

@@ -41,20 +41,21 @@ describe('mocked', () => {
 		lastParams = {}
 	})
 
-	test('creates a result', async () => {
+	// A legacy ID can hold characters that need encoding in the path.
+	test.for(['tc1', 'TC.12: Login #1?'])('creates a result for %s', async (ref) => {
 		const result = await runCommand(
 			'--project-code',
 			'PRJ',
 			'--run-id',
 			'1',
 			'--tcase-id',
-			'tc1',
+			ref,
 			'--status',
 			'passed'
 		)
 		expect(lastParams.projectCode).toBe('PRJ')
 		expect(lastParams.runId).toBe('1')
-		expect(lastParams.tcaseId).toBe('tc1')
+		expect(lastParams.tcaseId).toBe(ref)
 		expect(lastRequest).toEqual({ status: 'passed' })
 		expect(result).toEqual({ id: 1 })
 	})
@@ -153,7 +154,7 @@ describe('validation errors', () => {
 		'--status',
 		'passed',
 	])
-	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'resource', [
+	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'tcaseRef', [
 		'--project-code',
 		'PRJ',
 		'--run-id',

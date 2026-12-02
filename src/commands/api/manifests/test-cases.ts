@@ -31,6 +31,7 @@ import {
 	splitIntList,
 	splitList,
 	tcaseRefListSchema,
+	tcaseRefSchema,
 } from './utils'
 import type { ApiEndpointSpec, ApiFieldSpec, ApiPathParamSpec, ApiQueryOptionSpec } from '../types'
 
@@ -306,7 +307,7 @@ const tcaseIdParam: ApiPathParamSpec = {
 	name: 'tcase-id',
 	type: 'string',
 	describe: help['tcase-id'],
-	schema: resourceIdSchema,
+	schema: tcaseRefSchema,
 }
 
 const tcaseVersionParam = intIdParam('tcase-version', help['tcase-version'])
@@ -483,10 +484,7 @@ const get: ApiEndpointSpec = {
 	commandPath: ['test-cases', 'get'],
 	describe: help.get.describe,
 	bodyMode: 'none',
-	pathParams: [
-		projectCodeParam,
-		{ name: 'tcase-id', type: 'string', describe: help['tcase-id'], schema: resourceIdSchema },
-	],
+	pathParams: [projectCodeParam, tcaseIdParam],
 	epilog: help.get.epilog,
 	examples: help.get.examples,
 	execute: async (api, { pathParams }) => {
@@ -664,10 +662,7 @@ const tcaseUpdate: ApiEndpointSpec = {
 	commandPath: ['test-cases', 'update'],
 	describe: help.update.describe,
 	bodyMode: 'json',
-	pathParams: [
-		projectCodeParam,
-		{ name: 'tcase-id', type: 'string', describe: help['tcase-id'], schema: resourceIdSchema },
-	],
+	pathParams: [projectCodeParam, tcaseIdParam],
 	fieldOptions: [
 		{
 			name: 'title',

@@ -5,6 +5,7 @@ import {
 	PaginatedResponse,
 	ResourceId,
 	dateOnlySchema,
+	maxChars,
 	paginationParams,
 	validateRequest,
 } from './schemas'
@@ -62,7 +63,7 @@ export type ListReportsRequest = z.infer<typeof ListReportsRequestSchema>
 export const reportNameSchema = z
 	.string()
 	.min(1, 'name must not be empty')
-	.max(255, 'name must be at most 255 characters')
+	.refine(maxChars(255), 'name must be at most 255 characters')
 
 export const CreateReportRequestSchema = z
 	.object({
@@ -73,18 +74,22 @@ export const CreateReportRequestSchema = z
 		startDate: dateOnlySchema.optional(),
 		endDate: dateOnlySchema.optional(),
 	})
-	.refine(
-		(req) =>
-			[
-				(req.runIds?.length ?? 0) > 0,
-				(req.milestoneIds?.length ?? 0) > 0,
-				req.startDate !== undefined || req.endDate !== undefined,
-			].filter(Boolean).length <= 1,
-		{
-			message: 'A report covers runIds, milestoneIds or a period (startDate, endDate), not several',
-			path: ['runIds'],
+	.superRefine((req, ctx) => {
+		const scopes = [
+			(req.runIds?.length ?? 0) > 0 && 'runIds',
+			(req.milestoneIds?.length ?? 0) > 0 && 'milestoneIds',
+			req.startDate !== undefined ? 'startDate' : req.endDate !== undefined && 'endDate',
+		].filter((scope) => scope !== false)
+		if (scopes.length > 1) {
+			ctx.addIssue({
+				code: 'custom',
+				// On a scope that was sent, so the error names a flag the user passed.
+				path: [scopes[0]],
+				message:
+					'A report covers runIds, milestoneIds or a period (startDate, endDate), not several',
+			})
 		}
-	)
+	})
 
 export type CreateReportRequest = z.infer<typeof CreateReportRequestSchema>
 

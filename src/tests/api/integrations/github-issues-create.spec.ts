@@ -52,6 +52,19 @@ describe('mocked', () => {
 		expect(result).toEqual(mockResponse)
 	})
 
+	test('counts an emoji in the summary as one character', async () => {
+		const summary = '😀'.repeat(255)
+		await runCommand(
+			'--project-code',
+			'PRJ',
+			'--integration-id',
+			'1CSWAh3ys_YniqfXepnwT8F',
+			'--summary',
+			summary
+		)
+		expect(lastRequest).toEqual({ summary })
+	})
+
 	testBodyInput(
 		runCommand,
 		() => lastRequest,

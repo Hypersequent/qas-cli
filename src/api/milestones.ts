@@ -3,6 +3,7 @@ import {
 	MessageResponse,
 	PaginatedResponse,
 	ResourceId,
+	maxChars,
 	paginationParams,
 	validateRequest,
 } from './schemas'
@@ -33,7 +34,7 @@ export const CreateMilestoneRequestSchema = z.object({
 	title: z
 		.string()
 		.min(1, 'title must not be empty')
-		.max(255, 'title must be at most 255 characters'),
+		.refine(maxChars(255), 'title must be at most 255 characters'),
 })
 
 export type CreateMilestoneRequest = z.infer<typeof CreateMilestoneRequestSchema>

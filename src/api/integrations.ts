@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ResourceId, sortFieldParam, sortOrderParam, validateRequest } from './schemas'
+import { ResourceId, maxChars, sortFieldParam, sortOrderParam, validateRequest } from './schemas'
 import { appendSearchParams, jsonResponse, withJson } from './utils'
 
 export interface ProjectIntegration {
@@ -40,7 +40,7 @@ export interface CursorPage<T> {
 	isLast: boolean
 }
 
-const searchText = z.string().max(255, 'search must be at most 255 characters')
+const searchText = z.string().refine(maxChars(255), 'search must be at most 255 characters')
 
 const searchLimit = z
 	.number()
@@ -51,17 +51,15 @@ const searchLimit = z
 // Set by the request's own fields or by the integration.
 const jiraReservedFields = ['summary', 'description', 'issuetype', 'parent', 'project', 'reporter']
 
-// Jira counts UTF-16 code units, as z.string().max() does.
+// Jira counts UTF-16 units, so an emoji counts twice.
 const jiraSummary = z
 	.string()
 	.min(1, 'summary must not be empty')
-	.max(255, 'summary must be at most 255 characters')
+	.refine((s) => s.length <= 255, 'summary must be at most 255 characters')
 
-const jiraDescription = z.string().max(32767, 'description must be at most 32767 characters')
-
-// GitHub and Linear count characters, so an emoji counts once.
-const maxChars = (max: number, field: string) =>
-	z.string().refine((s) => [...s].length <= max, `${field} must be at most ${max} characters`)
+const jiraDescription = z
+	.string()
+	.refine((s) => s.length <= 32767, 'description must be at most 32767 characters')
 
 export const SearchJiraIssuesRequestSchema = z.object({
 	search: searchText.optional(),
@@ -105,8 +103,14 @@ export interface CreateJiraIssueResponse {
 
 // GitHub and Linear take the same create body.
 export const CreateIssueRequestSchema = z.object({
-	summary: maxChars(255, 'summary').refine((s) => s.length > 0, 'summary must not be empty'),
-	description: maxChars(32767, 'description').optional(),
+	summary: z
+		.string()
+		.min(1, 'summary must not be empty')
+		.refine(maxChars(255), 'summary must be at most 255 characters'),
+	description: z
+		.string()
+		.refine(maxChars(32767), 'description must be at most 32767 characters')
+		.optional(),
 })
 
 export type CreateIssueRequest = z.infer<typeof CreateIssueRequestSchema>

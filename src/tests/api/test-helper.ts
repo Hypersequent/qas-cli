@@ -209,12 +209,13 @@ export async function createTestPlan(
 	)
 }
 
-type ParamType = 'code' | 'int' | 'resource'
+type ParamType = 'code' | 'int' | 'resource' | 'tcaseRef'
 
 const paramTypePatterns: Record<ParamType, RegExp> = {
 	code: /must contain only latin letters, digits and underscores/,
 	int: /must be a positive integer/,
 	resource: /must contain only alphanumeric characters, dashes, and underscores/,
+	tcaseRef: /must not be "\.", "\.\." or contain "\/"/,
 }
 
 export function testRejectsInvalidIdentifier(
@@ -229,6 +230,14 @@ export function testRejectsInvalidIdentifier(
 			paramTypePatterns[type]
 		)
 	})
+	if (type === 'tcaseRef') {
+		test(`rejects ${paramName} ".."`, async () => {
+			await expectValidationError(
+				() => runCommand(`--${paramName}`, '..', ...otherRequiredArgs),
+				paramTypePatterns[type]
+			)
+		})
+	}
 }
 
 export async function expectValidationError(

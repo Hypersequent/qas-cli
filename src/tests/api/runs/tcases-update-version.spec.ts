@@ -89,7 +89,7 @@ describe('validation errors', () => {
 		'12',
 		'--update-to-latest-version',
 	])
-	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'resource', [
+	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'tcaseRef', [
 		'--project-code',
 		'PRJ',
 		'--run-id',

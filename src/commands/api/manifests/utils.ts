@@ -112,6 +112,19 @@ export const hqidListSchema = z
 	)
 
 /**
+ * A test case reference in a path: its ID, sequence number or legacy ID. A legacy ID comes from
+ * another tool, so it can hold any character, and the API layer encodes it. "/", "." and ".."
+ * would still change the path.
+ */
+export const tcaseRefSchema = z
+	.string()
+	.refine((value) => value.trim() !== '', 'must not be empty')
+	.refine(
+		(value) => value !== '.' && value !== '..' && !value.includes('/'),
+		'must not be ".", ".." or contain "/"; use the test case ID or sequence number instead'
+	)
+
+/**
  * Test case references: IDs, sequence numbers or legacy IDs. A legacy ID comes from another
  * tool, so any character is allowed in it.
  */

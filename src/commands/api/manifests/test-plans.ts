@@ -49,7 +49,8 @@ const help = {
 	'query-plans': `JSON array with exactly one query plan, listing the "tcaseIds" (test case IDs, sequence numbers or legacy IDs) that replace the run's.\nExample: '[{"tcaseIds": ["12", "13"]}]'`,
 	'move-milestone-id': 'Milestone to move the test plans to; 0 takes them out of their milestone.',
 	closed: 'Filter by state: true for closed test plans, false for open ones.',
-	'milestone-ids': 'Comma-separated milestone IDs to filter by (e.g., "1,2").',
+	'milestone-ids':
+		'Comma-separated milestone IDs to filter by (e.g., "1,2"); 0 matches test plans without a milestone.',
 	'list-sort-field':
 		'Field to sort by; created_at by default. last_activity_at is the latest result or run log in any of its runs, and closed_at puts open plans last.',
 	create: {

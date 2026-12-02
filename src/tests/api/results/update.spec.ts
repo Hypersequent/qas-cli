@@ -71,6 +71,13 @@ describe('mocked', () => {
 		expect(result).toEqual(mockResponse)
 	})
 
+	test('takes the nulls results get prints', async () => {
+		const body = { comment: 'Retried', timeTaken: null }
+		const args = ['--project-code', 'PRJ', '--run-id', '1', '--result-id', '10']
+		await runCommand(...args, '--body', JSON.stringify(body))
+		expect(lastRequest).toEqual(body)
+	})
+
 	testBodyInput(
 		runCommand,
 		() => lastRequest,

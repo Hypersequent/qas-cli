@@ -76,13 +76,13 @@ describe('mocked', () => {
 			'--run-id',
 			'1',
 			'--items',
-			'[{"tcaseId": "tc1", "status": "passed"}, {"tcaseId": "tc2", "status": "failed", "isAutomated": false}]'
+			'[{"tcaseId": "tc1", "status": "passed", "timeTaken": null, "links": null}, {"tcaseId": "tc2", "status": "failed", "isAutomated": false}]'
 		)
 		expect(lastParams.projectCode).toBe('PRJ')
 		expect(lastParams.runId).toBe('1')
 		expect(lastRequest).toEqual({
 			items: [
-				{ tcaseId: 'tc1', status: 'passed' },
+				{ tcaseId: 'tc1', status: 'passed', timeTaken: null, links: null },
 				{ tcaseId: 'tc2', status: 'failed', isAutomated: false },
 			],
 		})

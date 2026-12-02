@@ -32,7 +32,7 @@ export const CreateResultsRequestItemSchema = z.object({
 	status: resultStatusEnum,
 	comment: z.string().optional(),
 	timeTaken: z.number().int().nonnegative().nullable().optional(),
-	links: resultLinksSchema.optional(),
+	links: resultLinksSchema.nullable().optional(),
 	isAutomated: z.boolean().optional(),
 })
 
@@ -55,7 +55,7 @@ export const CreateResultRequestSchema = z.object({
 	status: resultStatusEnum,
 	comment: z.string().optional(),
 	timeTaken: z.number().int().nonnegative().nullable().optional(),
-	links: resultLinksSchema.optional(),
+	links: resultLinksSchema.nullable().optional(),
 	isAutomated: z.boolean().optional(),
 })
 
@@ -86,7 +86,12 @@ export interface Result {
 
 export const UpdateResultRequestSchema = z.object({
 	comment: z.string().optional(),
-	timeTaken: z.number().int().nonnegative('timeTaken must be a non-negative integer').optional(),
+	timeTaken: z
+		.number()
+		.int()
+		.nonnegative('timeTaken must be a non-negative integer')
+		.nullable()
+		.optional(),
 	createLinks: resultLinksSchema.optional(),
 	deleteLinkIds: z
 		.array(z.number().int().positive('link IDs must be positive integers'))
@@ -113,10 +118,13 @@ export const createResultApi = (fetcher: typeof fetch) => {
 			req: CreateResultRequest
 		) => {
 			const validated = validateRequest(req, CreateResultRequestSchema)
-			return fetcher(`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${tcaseId}/result`, {
-				method: 'POST',
-				body: JSON.stringify(validated),
-			}).then((r) => jsonResponse<CreateResultResponse>(r))
+			return fetcher(
+				`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${encodeURIComponent(tcaseId)}/result`,
+				{
+					method: 'POST',
+					body: JSON.stringify(validated),
+				}
+			).then((r) => jsonResponse<CreateResultResponse>(r))
 		},
 
 		get: (projectCode: ResourceId, runId: ResourceId, resultId: ResourceId) =>

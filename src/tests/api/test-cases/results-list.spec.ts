@@ -85,7 +85,7 @@ describe('mocked', () => {
 
 describe('validation errors', () => {
 	testRejectsInvalidIdentifier(runCommand, 'project-code', 'code', ['--tcase-id', 'tc1'])
-	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'resource', ['--project-code', 'PRJ'])
+	testRejectsInvalidIdentifier(runCommand, 'tcase-id', 'tcaseRef', ['--project-code', 'PRJ'])
 
 	test('rejects a limit above 1000', async () => {
 		await expectValidationError(

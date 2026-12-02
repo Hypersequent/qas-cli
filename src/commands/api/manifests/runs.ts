@@ -20,7 +20,7 @@ import {
 	type UpdateRunTCaseVersionRequest,
 	CreateRunLogRequest,
 } from '../../../api/runs'
-import { filterOpEnum, limitParam, offsetParam, resourceIdSchema } from '../../../api/schemas'
+import { filterOpEnum, limitParam, offsetParam } from '../../../api/schemas'
 import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
 import {
 	commonHelp,
@@ -32,6 +32,7 @@ import {
 	requireFieldsOrBody,
 	splitIntList,
 	splitList,
+	tcaseRefSchema,
 } from './utils'
 import type { ApiEndpointSpec, ApiFieldSpec, ApiQueryOptionSpec } from '../types'
 
@@ -358,7 +359,7 @@ const runTCaseIdParam = {
 	name: 'tcase-id',
 	type: 'string' as const,
 	describe: help['tcase-id'],
-	schema: resourceIdSchema,
+	schema: tcaseRefSchema,
 }
 
 const runIdsField: ApiFieldSpec = {
@@ -927,7 +928,12 @@ const tcasesUpdateVersion: ApiEndpointSpec = {
 			type: 'boolean',
 			describe: help['update-to-latest-version'],
 		},
-		{ name: 'allow-run-tcase-removal', type: 'boolean', describe: help['allow-run-tcase-removal'] },
+		{
+			name: 'allow-run-tcase-removal',
+			type: 'boolean',
+			describe: help['allow-run-tcase-removal'],
+			bodyKey: 'allowRunTCaseRemoval',
+		},
 	],
 	// kebab-to-camel would give allowRunTcaseRemoval.
 	transformFields: ({ 'allow-run-tcase-removal': allowRunTCaseRemoval, ...fields }) => ({

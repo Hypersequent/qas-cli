@@ -3,6 +3,7 @@ import {
 	MAX_BULK_ITEMS,
 	PaginatedResponse,
 	ResourceId,
+	maxChars,
 	paginationParams,
 	validateRequest,
 } from './schemas'
@@ -34,7 +35,7 @@ export interface FolderIdsResponse {
 
 export const ListFoldersRequestSchema = z.object({
 	...paginationParams,
-	search: z.string().max(255, 'search must be at most 255 characters').optional(),
+	search: z.string().refine(maxChars(255), 'search must be at most 255 characters').optional(),
 	include: z.string().optional(),
 })
 
@@ -48,7 +49,7 @@ export const BulkCreateFoldersRequestSchema = z
 					z
 						.string()
 						.min(1, 'folder names must not be empty')
-						.max(255, 'folder names must be at most 255 characters')
+						.refine(maxChars(255), 'folder names must be at most 255 characters')
 				)
 				.min(1, 'path must have at least one element'),
 			comment: z.string().optional(),
@@ -72,7 +73,7 @@ export type GetFolderTreeRequest = z.infer<typeof GetFolderTreeRequestSchema>
 const folderTitle = z
 	.string()
 	.min(1, 'title must not be empty')
-	.max(255, 'title must be at most 255 characters')
+	.refine(maxChars(255), 'title must be at most 255 characters')
 
 const folderIdList = z
 	.array(z.number().int().positive('folder IDs must be positive integers'))

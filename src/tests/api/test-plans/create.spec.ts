@@ -34,27 +34,24 @@ describe('mocked', () => {
 		lastParams = {}
 	})
 
+	// Takes the nulls test-plans get prints, and a run's type, which v0.10.1 required.
 	test('creates a test plan with --body', async ({ project }) => {
-		const body = JSON.stringify({
+		const body = {
 			title: 'Plan',
+			milestoneId: null,
 			runs: [
 				{
 					title: 'Run 1',
+					type: 'static_struct',
+					assignmentId: null,
+					configurationId: null,
 					queryPlans: [{ tcaseIds: ['abc'] }],
 				},
 			],
-		})
-		const result = await runCommand('--project-code', project.code, '--body', body)
+		}
+		const result = await runCommand('--project-code', project.code, '--body', JSON.stringify(body))
 		expect(lastParams.projectCode).toBe(project.code)
-		expect(lastRequest).toEqual({
-			title: 'Plan',
-			runs: [
-				{
-					title: 'Run 1',
-					queryPlans: [{ tcaseIds: ['abc'] }],
-				},
-			],
-		})
+		expect(lastRequest).toEqual(body)
 		expect(result).toEqual({ id: 1 })
 	})
 
@@ -110,10 +107,26 @@ describe('mocked', () => {
 				/must not be empty|Must contain at least one run/,
 				requiredArgs
 			)
-			// A plan's run lists its test cases; it takes no filters.
+			// A plan's run lists its test cases; it takes no filters and can't be live.
 			h.testInvalidBody(
 				{ title: 'Plan', runs: [{ title: 'Run 1', queryPlans: [{ folderIds: [1] }] }] },
 				/tcaseIds/,
+				requiredArgs
+			)
+			h.testInvalidBody(
+				{
+					title: 'Plan',
+					runs: [{ title: 'Run 1', queryPlans: [{ tcaseIds: ['abc'], folderIds: [1] }] }],
+				},
+				/runs\.0\.queryPlans\.0\.folderIds: .*folderIds, tagIds and priorities aren't supported/,
+				requiredArgs
+			)
+			h.testInvalidBody(
+				{
+					title: 'Plan',
+					runs: [{ title: 'Run 1', type: 'live', queryPlans: [{ tcaseIds: ['abc'] }] }],
+				},
+				/runs\.0\.type: .*a live run can't be part of a plan/,
 				requiredArgs
 			)
 		}

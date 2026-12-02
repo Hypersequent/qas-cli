@@ -90,6 +90,12 @@ describe('mocked', () => {
 				/summary must not be empty/,
 				requiredArgs
 			)
+			// Jira counts UTF-16 units, so 128 emoji are 256.
+			h.testInvalidBody(
+				{ summary: '😀'.repeat(128), issueTypeId: '10001' },
+				/summary must be at most 255 characters/,
+				requiredArgs
+			)
 		}
 	)
 })

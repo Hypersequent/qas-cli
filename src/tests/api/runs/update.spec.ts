@@ -82,6 +82,12 @@ describe('mocked', () => {
 		})
 	})
 
+	test('takes the nulls runs get prints', async () => {
+		const body = { title: 'Sprint 2', milestoneId: null, assignmentId: null, configurationId: null }
+		await runCommand('--project-code', 'PRJ', '--run-id', '42', '--body', JSON.stringify(body))
+		expect(lastRequest).toEqual(body)
+	})
+
 	testBodyInput(
 		runCommand,
 		() => lastRequest,
@@ -153,6 +159,24 @@ describe('validation errors', () => {
 					'[{"tcaseIds": ["abc"]}]'
 				),
 			/tcaseIds is not allowed for "live" runs/
+		)
+	})
+
+	// The id only names the query plan to replace; the plan selects nothing.
+	test('rejects a query plan with only an id beside another in a static run', async () => {
+		await expectValidationError(
+			() =>
+				runCommand(
+					'--project-code',
+					'PRJ',
+					'--run-id',
+					'1',
+					'--type',
+					'static',
+					'--query-plans',
+					'[{"id": 3}, {"folderIds": [2]}]'
+				),
+			/query plan without filters lists test cases .*, so it must be the only query plan/
 		)
 	})
 })

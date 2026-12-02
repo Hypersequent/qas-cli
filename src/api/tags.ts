@@ -4,6 +4,7 @@ import {
 	MessageResponse,
 	PaginatedResponse,
 	ResourceId,
+	maxChars,
 	paginationParams,
 	validateRequest,
 } from './schemas'
@@ -25,7 +26,7 @@ export type ListTagsRequest = z.infer<typeof ListTagsRequestSchema>
 const tagTitle = z
 	.string()
 	.min(1, 'title must not be empty')
-	.max(255, 'title must be at most 255 characters')
+	.refine(maxChars(255), 'title must be at most 255 characters')
 
 export const CreateTagRequestSchema = z.object({
 	title: tagTitle,

@@ -155,6 +155,19 @@ describe('mocked', () => {
 				queryPlans: [{ tcaseIds: ['abc'] }],
 			})
 		})
+
+		test('takes the nulls runs get prints', async () => {
+			const body = {
+				title: 'Sprint 1',
+				type: 'static',
+				milestoneId: null,
+				assignmentId: null,
+				configurationId: null,
+				queryPlans: [{ tcaseIds: ['abc'] }],
+			}
+			await runCommand('--project-code', 'PRJ', '--body', JSON.stringify(body))
+			expect(lastCreateRunRequest).toEqual(body)
+		})
 	})
 
 	const validBody = { title: 'Body Run', type: 'static', queryPlans: [{ tcaseIds: ['abc'] }] }

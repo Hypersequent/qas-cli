@@ -149,22 +149,13 @@ describe('validation errors', () => {
 		)
 	})
 
-	test('rejects more than one kind of parameter', async () => {
+	test.each([
+		{ flag: '--run-ids', args: ['--run-ids', '1', '--start-date', '2026-10-01'] },
+		{ flag: '--milestone-ids', args: ['--milestone-ids', '8', '--start-date', '2026-10-01'] },
+	])('rejects more than one kind of parameter, naming $flag', async ({ flag, args }) => {
 		await expectValidationError(
-			() =>
-				runCommand(
-					'--project-code',
-					'PRJ',
-					'--type',
-					'effort',
-					'--name',
-					'Effort',
-					'--run-ids',
-					'1',
-					'--start-date',
-					'2026-10-01'
-				),
-			/runIds, milestoneIds or a period/
+			() => runCommand('--project-code', 'PRJ', '--type', 'effort', '--name', 'Effort', ...args),
+			new RegExp(`${flag}: A report covers runIds, milestoneIds or a period`)
 		)
 	})
 })

@@ -6,13 +6,14 @@ import {
 	automationResultEnum,
 	filterOpEnum,
 	limitParam,
+	maxChars,
 	offsetParam,
 	paginationParams,
 	priorityEnum,
 	resultStatusEnum,
 	validateRequest,
 } from './schemas'
-import type { Folder } from './folders'
+import type { Folder, FolderTreeNode } from './folders'
 import { appendSearchParams, jsonResponse, withCustomFieldParams, withJson } from './utils'
 
 export interface RunTCase {
@@ -61,7 +62,8 @@ function validateSelection(plans: QueryPlan[], ctx: z.RefinementCtx) {
 // test cases, an empty one none, so like a plan with tcaseIds it must be the only one.
 function validateRunTypeSelection(runType: string, plans: QueryPlan[], ctx: z.RefinementCtx) {
 	if (runType !== 'live') {
-		const isEmpty = (plan: QueryPlan) => Object.values(plan).every((v) => v === undefined)
+		const isEmpty = (plan: QueryPlan) =>
+			[plan.tcaseIds, plan.folderIds, plan.tagIds, plan.priorities].every((v) => v === undefined)
 		if (plans.length > 1 && plans.some(isEmpty)) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
@@ -107,19 +109,19 @@ export const QueryPlansSchema = z
 // An issue in the project's Jira or Linear integration, by ID or key.
 export const integrationIssueIdSchema = z
 	.string()
-	.max(255, 'integrationIssueId must be at most 255 characters')
+	.refine(maxChars(255), 'integrationIssueId must be at most 255 characters')
 
 export const CreateRunRequestSchema = z
 	.object({
 		title: z
 			.string()
 			.min(1, 'title must not be empty')
-			.max(255, 'title must be at most 255 characters'),
+			.refine(maxChars(255), 'title must be at most 255 characters'),
 		description: z.string().optional(),
 		type: z.enum(['static', 'static_struct', 'live']),
-		milestoneId: z.number().int().positive().optional(),
-		configurationId: z.string().optional(),
-		assignmentId: z.number().int().positive().optional(),
+		milestoneId: z.number().int().positive().nullable().optional(),
+		configurationId: z.string().nullable().optional(),
+		assignmentId: z.number().int().positive().nullable().optional(),
 		isAutomated: z.boolean().optional(),
 		integrationIssueId: integrationIssueIdSchema.optional(),
 		queryPlans: QueryPlansSchema,
@@ -163,7 +165,7 @@ export const CloneRunRequestSchema = z.object({
 	title: z
 		.string()
 		.min(1, 'title must not be empty')
-		.max(255, 'title must be at most 255 characters'),
+		.refine(maxChars(255), 'title must be at most 255 characters'),
 	description: z.string().optional(),
 	milestoneId: z.number().int().positive().optional(),
 	configurationId: z.string().optional(),
@@ -180,7 +182,7 @@ export interface CloneRunResponse {
 
 // Filters shared by a run's test case list, folder tree and status counts.
 export const RunTCaseFiltersSchema = z.object({
-	search: z.string().max(255, 'search must be at most 255 characters').optional(),
+	search: z.string().refine(maxChars(255), 'search must be at most 255 characters').optional(),
 	tags: z.array(z.number().int().positive()).optional(),
 	tagsFilterOp: filterOpEnum.optional(),
 	priorities: z.array(priorityEnum).optional(),
@@ -213,7 +215,7 @@ export const UpdateRunRequestSchema = z
 		title: z
 			.string()
 			.min(1, 'title must not be empty')
-			.max(255, 'title must be at most 255 characters')
+			.refine(maxChars(255), 'title must be at most 255 characters')
 			.optional(),
 		description: z.string().optional(),
 		type: z.enum(['static', 'static_struct', 'live']).optional(),
@@ -222,14 +224,16 @@ export const UpdateRunRequestSchema = z
 			.number()
 			.int()
 			.nonnegative('milestoneId must be a non-negative integer')
+			.nullable()
 			.optional(),
 		assignmentId: z
 			.number()
 			.int()
 			.nonnegative('assignmentId must be a non-negative integer')
+			.nullable()
 			.optional(),
 		// "" removes the configuration, or the issue link.
-		configurationId: z.string().optional(),
+		configurationId: z.string().nullable().optional(),
 		integrationIssueId: integrationIssueIdSchema.optional(),
 		queryPlans: z
 			.array(UpdateQueryPlanSchema)
@@ -358,9 +362,9 @@ export const createRunApi = (fetcher: typeof fetch) => {
 		},
 
 		getTCase: (projectCode: ResourceId, runId: ResourceId, tcaseId: ResourceId) =>
-			fetcher(`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${tcaseId}`).then((r) =>
-				jsonResponse<RunTCase>(r)
-			),
+			fetcher(
+				`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${encodeURIComponent(tcaseId)}`
+			).then((r) => jsonResponse<RunTCase>(r)),
 
 		updateTCaseVersion: async (
 			projectCode: ResourceId,
@@ -369,10 +373,13 @@ export const createRunApi = (fetcher: typeof fetch) => {
 			req: UpdateRunTCaseVersionRequest
 		) => {
 			const validated = validateRequest(req, UpdateRunTCaseVersionRequestSchema)
-			return fetcher(`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${tcaseId}`, {
-				method: 'POST',
-				body: JSON.stringify(validated),
-			}).then((r) => jsonResponse<UpdateRunTCaseVersionResponse>(r))
+			return fetcher(
+				`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${encodeURIComponent(tcaseId)}`,
+				{
+					method: 'POST',
+					body: JSON.stringify(validated),
+				}
+			).then((r) => jsonResponse<UpdateRunTCaseVersionResponse>(r))
 		},
 
 		get: (projectCode: ResourceId, runId: ResourceId) =>
@@ -437,7 +444,7 @@ export const createRunApi = (fetcher: typeof fetch) => {
 					`/api/public/v0/project/${projectCode}/run/${runId}/folder/tree`,
 					withCustomFieldParams(validated)
 				)
-			).then((r) => jsonResponse<{ folders: Folder[] }>(r))
+			).then((r) => jsonResponse<{ folders: FolderTreeNode[] | null }>(r))
 		},
 
 		getStatusCounts: async (

@@ -65,6 +65,21 @@ describe('mocked', () => {
 		expect(result).toEqual(mockResponse)
 	})
 
+	test('takes the nulls test-plans get prints', async () => {
+		const body = { title: 'Chrome', assignmentId: null, configurationId: null }
+		await runCommand(
+			'--project-code',
+			'PRJ',
+			'--plan-id',
+			'1',
+			'--run-id',
+			'7',
+			'--body',
+			JSON.stringify(body)
+		)
+		expect(lastRequest).toEqual(body)
+	})
+
 	testBodyInput(
 		runCommand,
 		() => lastRequest,
@@ -81,6 +96,7 @@ describe('mocked', () => {
 			})
 			h.testInvalidJson(requiredArgs)
 			h.testInvalidBody({ queryPlans: [] }, /exactly one query plan/, requiredArgs)
+			h.testInvalidBody({ type: 'live' }, /a live run can't be part of a plan/, requiredArgs)
 		}
 	)
 })
