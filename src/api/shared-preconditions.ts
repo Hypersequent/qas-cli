@@ -2,9 +2,11 @@ import { z } from 'zod'
 import {
 	MessageResponse,
 	PaginatedResponse,
+	PreconditionItemsSchema,
 	ResourceId,
 	maxChars,
 	paginationParams,
+	type PreconditionItem,
 	validateRequest,
 } from './schemas'
 import { appendSearchParams, jsonResponse, withJson } from './utils'
@@ -15,7 +17,9 @@ export interface SharedPrecondition {
 	projectId?: string
 	version?: number
 	type?: string
+	/** @deprecated The text of all items joined. */
 	text?: string
+	items?: PreconditionItem[]
 	isLatest?: boolean
 	createdAt?: string
 	updatedAt?: string
@@ -36,16 +40,21 @@ const preconditionTitleSchema = z
 
 const preconditionTextSchema = z.string().min(1, 'text must not be empty')
 
-export const CreateSharedPreconditionRequestSchema = z.object({
-	title: preconditionTitleSchema,
-	text: preconditionTextSchema,
-})
+// The API uses text, as a single item, only when it gets no items.
+export const CreateSharedPreconditionRequestSchema = z
+	.object({
+		title: preconditionTitleSchema,
+		text: preconditionTextSchema.optional(),
+		items: PreconditionItemsSchema.optional(),
+	})
+	.refine((req) => req.text !== undefined || !!req.items?.length, 'text or items is required')
 
 export type CreateSharedPreconditionRequest = z.infer<typeof CreateSharedPreconditionRequestSchema>
 
 export const UpdateSharedPreconditionRequestSchema = z.object({
 	title: preconditionTitleSchema.optional(),
 	text: preconditionTextSchema.optional(),
+	items: PreconditionItemsSchema.optional(),
 })
 
 export type UpdateSharedPreconditionRequest = z.infer<typeof UpdateSharedPreconditionRequestSchema>

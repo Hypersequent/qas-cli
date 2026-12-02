@@ -48,8 +48,24 @@ describe('mocked', () => {
 			'<p>Logged in</p>'
 		)
 		expect(lastParams.projectCode).toBe(project.code)
-		expect(lastRequest).toEqual({ title: 'Logged in', text: '<p>Logged in</p>' })
+		expect(lastRequest).toEqual({ title: 'Logged in', items: [{ text: '<p>Logged in</p>' }] })
 		expect(result).toEqual(created)
+	})
+
+	test('creates a shared precondition with items', async ({ project }) => {
+		const items = [
+			{ text: '<p>Logged in</p>', data: [{ type: 'text', data: { value: 'admin' } }] },
+			{ text: '<p>Cart is empty</p>' },
+		]
+		await runCommand(
+			'--project-code',
+			project.code,
+			'--title',
+			'Checkout ready',
+			'--items',
+			JSON.stringify(items)
+		)
+		expect(lastRequest).toEqual({ title: 'Checkout ready', items })
 	})
 
 	testBodyInput(
@@ -63,7 +79,8 @@ describe('mocked', () => {
 			h.testFieldOverride({
 				body: validBody,
 				flags: ['--text', '<p>Logged out</p>'],
-				expectedRequest: { ...validBody, text: '<p>Logged out</p>' },
+				// The text of the body stays, and the API uses the items
+				expectedRequest: { ...validBody, items: [{ text: '<p>Logged out</p>' }] },
 				requiredArgs,
 			})
 			h.testInvalidJson(requiredArgs)
@@ -84,6 +101,34 @@ describe('validation errors', () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--text', 'x'),
 			/Either --body, --body-file, or --title is required/
+		)
+	})
+
+	test('requires text or items', async () => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--title', 'Logged in'),
+			/text or items is required/
+		)
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--title', 'Logged in', '--items', '[]'),
+			/text or items is required/
+		)
+	})
+
+	test('rejects --text and --items together', async () => {
+		await expectValidationError(
+			() =>
+				runCommand(
+					'--project-code',
+					'PRJ',
+					'--title',
+					'Logged in',
+					'--text',
+					'x',
+					'--items',
+					'[{"text": "x"}]'
+				),
+			/text and items are mutually exclusive/
 		)
 	})
 

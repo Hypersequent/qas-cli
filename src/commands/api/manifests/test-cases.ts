@@ -18,7 +18,7 @@ import {
 	type UpdateTCasesRequirementsRequest,
 	type UpdateTCasesTagsRequest,
 } from '../../../api/tcases'
-import { filterOpEnum, resourceIdSchema } from '../../../api/schemas'
+import { PreconditionItemsSchema, filterOpEnum, resourceIdSchema } from '../../../api/schemas'
 import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
 import {
 	commonHelp,
@@ -45,8 +45,11 @@ const help = {
 	title: 'Test case title, 1-511 characters.',
 	priority: 'Priority level, low/medium/high.',
 	'precondition-text':
-		'Precondition text (supports HTML). Mutually exclusive with --precondition-id.',
-	'precondition-id': 'Shared precondition ID. Mutually exclusive with --precondition-text.',
+		'Precondition text (supports HTML), stored as a single item. Mutually exclusive with --precondition-items and --precondition-id.',
+	'precondition-items':
+		'JSON array of precondition items, each with "text" (supports HTML) and optional test "data". On update it replaces the current items, so send each item\'s data to keep it. Mutually exclusive with --precondition-text and --precondition-id.\nExample: \'[{"text": "The user is logged in"}, {"text": "The cart is empty"}]\'',
+	'precondition-id':
+		'Shared precondition ID. Mutually exclusive with --precondition-text and --precondition-items.',
 	tags: 'Comma-separated tag names (e.g., "smoke,regression"). On update, --tags "" clears all tags.',
 	'is-draft': 'Whether the test case is a draft.',
 	'update-is-draft':
@@ -322,13 +325,17 @@ const tcaseIdsField: ApiFieldSpec = {
 function transformTCaseFields(fields: Record<string, unknown>): Record<string, unknown> {
 	const result = kebabToCamelCaseKeys(fields)
 
-	// Handle precondition union
+	// The precondition flags set one body property. A text goes as a single item, as the API's
+	// own `text` is deprecated.
 	if (fields['precondition-text']) {
-		result.precondition = { text: fields['precondition-text'] }
+		result.precondition = { items: [{ text: fields['precondition-text'] }] }
+	} else if (fields['precondition-items']) {
+		result.precondition = { items: fields['precondition-items'] }
 	} else if (fields['precondition-id']) {
 		result.precondition = { sharedPreconditionId: fields['precondition-id'] }
 	}
 	delete result.preconditionText
+	delete result.preconditionItems
 	delete result.preconditionId
 
 	// Handle comma-separated tags
@@ -543,7 +550,16 @@ const tcaseCreate: ApiEndpointSpec = {
 			describe: help['precondition-text'],
 			schema: z.string().min(1),
 			bodyKey: 'precondition',
-			yargsOption: { conflicts: 'precondition-id' },
+			yargsOption: { conflicts: ['precondition-items', 'precondition-id'] },
+		},
+		{
+			name: 'precondition-items',
+			type: 'string',
+			describe: help['precondition-items'],
+			schema: PreconditionItemsSchema,
+			jsonParse: true,
+			bodyKey: 'precondition',
+			yargsOption: { conflicts: ['precondition-text', 'precondition-id'] },
 		},
 		{
 			name: 'precondition-id',
@@ -551,7 +567,7 @@ const tcaseCreate: ApiEndpointSpec = {
 			describe: help['precondition-id'],
 			schema: z.number().int().positive(),
 			bodyKey: 'precondition',
-			yargsOption: { conflicts: 'precondition-text' },
+			yargsOption: { conflicts: ['precondition-text', 'precondition-items'] },
 		},
 		{ name: 'tags', type: 'string', describe: help.tags },
 		{ name: 'is-draft', type: 'boolean', describe: help['is-draft'] },
@@ -682,7 +698,16 @@ const tcaseUpdate: ApiEndpointSpec = {
 			describe: help['precondition-text'],
 			schema: z.string().min(1),
 			bodyKey: 'precondition',
-			yargsOption: { conflicts: 'precondition-id' },
+			yargsOption: { conflicts: ['precondition-items', 'precondition-id'] },
+		},
+		{
+			name: 'precondition-items',
+			type: 'string',
+			describe: help['precondition-items'],
+			schema: PreconditionItemsSchema,
+			jsonParse: true,
+			bodyKey: 'precondition',
+			yargsOption: { conflicts: ['precondition-text', 'precondition-id'] },
 		},
 		{
 			name: 'precondition-id',
@@ -690,7 +715,7 @@ const tcaseUpdate: ApiEndpointSpec = {
 			describe: help['precondition-id'],
 			schema: z.number().int().positive(),
 			bodyKey: 'precondition',
-			yargsOption: { conflicts: 'precondition-text' },
+			yargsOption: { conflicts: ['precondition-text', 'precondition-items'] },
 		},
 		{ name: 'tags', type: 'string', describe: help.tags },
 		{ name: 'is-draft', type: 'boolean', describe: help['update-is-draft'] },
@@ -750,6 +775,7 @@ const tcaseUpdate: ApiEndpointSpec = {
 			'title',
 			'priority',
 			'precondition-text',
+			'precondition-items',
 			'precondition-id',
 			'is-draft',
 			'tags',
