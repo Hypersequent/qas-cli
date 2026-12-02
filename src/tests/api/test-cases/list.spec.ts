@@ -161,12 +161,26 @@ describe('validation errors', () => {
 			() => runCommand('--project-code', 'PRJ', '--cfAutomation', 'Automated'),
 			/Unknown argument: cfAutomation/
 		)
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--bogus-flag', '1'),
+			/Unknown argument: bogus-flag$/m
+		)
 	})
+
+	test.each([['--cf-automation'], ['--cf-automation', '--cf-code', 'X']])(
+		'rejects a --cf-* option without a value: %s',
+		async (...args: string[]) => {
+			await expectValidationError(
+				() => runCommand('--project-code', 'PRJ', ...args),
+				/--cf-automation needs a value/
+			)
+		}
+	)
 
 	test.each(['folders', 'tags'])('rejects a non-integer in --%s', async (option) => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', `--${option}`, '1,a'),
-			new RegExp(`--${option}: ${option}\\.1: .*expected number`)
+			new RegExp(`--${option}\\.1: .*expected number`)
 		)
 	})
 

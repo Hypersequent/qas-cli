@@ -89,7 +89,7 @@ describe('validation errors', () => {
 	test('rejects a non-integer in --user-ids', async () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--user-ids', '1,x'),
-			/--user-ids: userIds\.1: .*expected number/
+			/--user-ids\.1: .*expected number/
 		)
 	})
 

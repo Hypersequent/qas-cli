@@ -51,9 +51,18 @@ export function validateRequest<T>(value: unknown, schema: ZodType<T>): T {
  */
 export const maxChars = (max: number) => (value: string) => [...value].length <= max
 
+const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/
+
 export const dateOnlySchema = z
 	.string()
-	.regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a UTC day as YYYY-MM-DD')
+	.regex(dateOnlyPattern, 'must be a UTC day as YYYY-MM-DD')
+	.refine((value) => {
+		// zod runs this after a failed regex too.
+		if (!dateOnlyPattern.test(value)) return true
+		// Date rolls 2026-02-30 over into March, so only a real day comes back unchanged.
+		const date = new Date(`${value}T00:00:00Z`)
+		return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+	}, 'must be a real day')
 
 export const DailyStatsRequestSchema = z.object({
 	startDate: dateOnlySchema.optional(),

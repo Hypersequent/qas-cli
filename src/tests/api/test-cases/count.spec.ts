@@ -78,7 +78,7 @@ describe('validation errors', () => {
 	test.each(['folders', 'tags'])('rejects a non-integer in --%s', async (option) => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', `--${option}`, '1,a'),
-			new RegExp(`--${option}: ${option}\\.1: .*expected number`)
+			new RegExp(`--${option}\\.1: .*expected number`)
 		)
 	})
 })

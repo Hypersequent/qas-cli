@@ -84,7 +84,7 @@ describe('validation errors', () => {
 	test('rejects a non-integer in --milestone-ids', async () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--milestone-ids', '1,a'),
-			/--milestone-ids: milestoneIds\.1: .*expected number/
+			/--milestone-ids\.1: .*expected number/
 		)
 	})
 })

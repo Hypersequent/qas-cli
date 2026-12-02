@@ -59,10 +59,14 @@ describe('mocked', () => {
 describe('validation errors', () => {
 	testRejectsInvalidIdentifier(runCommand, 'project-code', 'code')
 
-	test('rejects a day that is not YYYY-MM-DD', async () => {
+	test.each([
+		{ day: '2026-10-01T00:00:00Z', error: /--start-date: must be a UTC day as YYYY-MM-DD$/m },
+		{ day: '2026-13-01', error: /--start-date: must be a real day/ },
+		{ day: '2026-02-30', error: /--start-date: must be a real day/ },
+	])('rejects --start-date $day', async ({ day, error }) => {
 		await expectValidationError(
-			() => runCommand('--project-code', 'PRJ', '--start-date', '2026-10-01T00:00:00Z'),
-			/--start-date.*must be a UTC day as YYYY-MM-DD/
+			() => runCommand('--project-code', 'PRJ', '--start-date', day),
+			error
 		)
 	})
 })

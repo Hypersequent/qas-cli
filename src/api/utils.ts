@@ -88,7 +88,15 @@ export const withDevAuth: FetchMiddleware = (fetcher) => {
 
 export const jsonResponse = async <T>(response: Response): Promise<T> => {
 	if (response.ok) {
-		return (await response.json()) as T
+		const text = await response.text()
+		try {
+			return JSON.parse(text) as T
+		} catch {
+			// Usually a QAS_URL with a path, which the web app answers with HTML
+			throw new Error(
+				`Expected JSON from ${response.url || 'the server'}, got ${response.headers.get('content-type') ?? 'something else'}. Check that QAS_URL is the address of your QA Sphere, without a path.`
+			)
+		}
 	}
 	// Proxies in front of the API can answer 502-504 without a JSON body
 	const json: unknown = await response.json().catch(() => null)

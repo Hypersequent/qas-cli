@@ -167,18 +167,18 @@ async function handleStatus(): Promise<void> {
 	console.log(`  Source: ${result.source}`)
 
 	const token = result.authType === 'oauth' ? result.credentials.accessToken : result.token
-	let valid = false
 	try {
 		const api = createApi(tenantUrl, token)
 		const me = await api.users.me()
 		console.log(`  Status: ${chalk.green('valid')}`)
 		console.log(`  User: ${me.name} <${me.email}> (${me.role})`)
-		valid = true
 	} catch {
 		console.log(`  Status: ${chalk.red('invalid or expired')}`)
+		// Lets scripts check the credentials by the exit code
+		process.exit(1)
 	}
 
-	if (valid && result.authType === 'oauth') {
+	if (result.authType === 'oauth') {
 		const expiresAt = new Date(result.credentials.refreshTokenExpiresAt)
 		const remainingMs = expiresAt.getTime() - Date.now()
 		const days = Math.max(0, Math.floor(remainingMs / (24 * 60 * 60 * 1000)))

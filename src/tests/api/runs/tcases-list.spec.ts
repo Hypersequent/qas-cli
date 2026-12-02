@@ -121,7 +121,7 @@ describe('validation errors', () => {
 	test('rejects a non-integer in --tags', async () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--run-id', '1', '--tags', '1,a'),
-			/--tags: tags\.1: .*expected number/
+			/--tags\.1: .*expected number/
 		)
 	})
 })

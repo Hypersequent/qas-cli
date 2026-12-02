@@ -149,7 +149,7 @@ describe('validation errors', () => {
 					'--items',
 					JSON.stringify([{ status: 'passed' }])
 				),
-			/tcaseId.*expected string, received undefined/
+			/--items\.0\.tcaseId: .*expected string, received undefined/
 		)
 	})
 

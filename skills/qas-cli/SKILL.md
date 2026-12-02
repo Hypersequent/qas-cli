@@ -55,7 +55,7 @@ Credentials are resolved in this order (first match wins):
 Both `.env` and `.qaspherecli` use the same `KEY=value` format:
 
 ```
-QAS_TOKEN=tst0000001.1CKCEtest_JYyckc3zYtest.dhhjYY3BYEoQH41e62itest
+QAS_TOKEN=apikey_tst0000001.1CKCEtest_JYyckc3zYtest.dhhjYY3BYEoQH41e62itest
 QAS_URL=https://qas.eu1.qasphere.com
 ```
 
@@ -157,11 +157,11 @@ qasphere api
 │   ├── tree --project-code                                                       # Get folder tree
 │   ├── path --project-code --folder-id                                           # Get folder path
 │   ├── create --project-code --title                                             # Create folder
+│   ├── bulk-create --project-code --folders                                      # Create/update folders
 │   ├── update --project-code --folder-id                                         # Rename folder or edit its comment
 │   ├── move --project-code --new-parent-id --items                               # Move folders
 │   ├── copy --project-code --folder-ids                                          # Copy folders
-│   ├── delete --project-code --folder-ids                                        # Delete folders (to trash)
-│   └── bulk-create --project-code --folders                                      # Create/update folders
+│   └── delete --project-code --folder-ids                                        # Delete folders (to trash)
 ├── integrations
 │   ├── list --project-code                                                       # List a project's integrations
 │   ├── get --project-code --integration-id                                       # Get integration

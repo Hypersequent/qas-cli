@@ -167,3 +167,12 @@ export const splitIntList = (value: unknown): unknown => {
 	const items = splitList(value)
 	return Array.isArray(items) ? items.map(Number) : items
 }
+
+/** Comma-separated values out of `allowed`, split as splitList splits them. */
+export const choiceListSchema = (allowed: readonly string[]) =>
+	z
+		.string()
+		.refine(
+			(value) => (splitList(value) as string[]).every((item) => allowed.includes(item)),
+			`must be comma-separated values of ${allowed.join(', ')}`
+		)

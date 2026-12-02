@@ -1,7 +1,13 @@
-import { z } from 'zod'
 import { trashResourceTypes, type ListTrashRequest } from '../../../api/trash'
 import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
-import { commonHelp, hqidListSchema, paginationOptions, projectCodeParam, splitList } from './utils'
+import {
+	choiceListSchema,
+	commonHelp,
+	hqidListSchema,
+	paginationOptions,
+	projectCodeParam,
+	splitList,
+} from './utils'
 import type { ApiEndpointSpec } from '../types'
 
 const help = {
@@ -31,15 +37,6 @@ const help = {
 	},
 } as const
 
-const resourceTypesSchema = z.string().refine(
-	(value) =>
-		value
-			.split(',')
-			.map((item) => item.trim())
-			.every((item) => (trashResourceTypes as readonly string[]).includes(item)),
-	`must be comma-separated values of ${trashResourceTypes.join(', ')}`
-)
-
 const list: ApiEndpointSpec = {
 	id: 'trash.list',
 	commandPath: ['trash', 'list'],
@@ -51,7 +48,7 @@ const list: ApiEndpointSpec = {
 			name: 'resource-types',
 			type: 'string',
 			describe: help['resource-types'],
-			schema: resourceTypesSchema,
+			schema: choiceListSchema(trashResourceTypes),
 		},
 		...paginationOptions(['created_at']),
 	],

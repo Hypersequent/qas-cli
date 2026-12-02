@@ -1,7 +1,6 @@
-import { z } from 'zod'
 import { aiRuleTypes } from '../../../api/ai-rules'
 import { printJson, apiDocsEpilog } from '../utils'
-import { commonHelp, projectCodeParam, splitList } from './utils'
+import { choiceListSchema, commonHelp, projectCodeParam, splitList } from './utils'
 import type { ApiEndpointSpec } from '../types'
 
 const help = {
@@ -22,15 +21,6 @@ const help = {
 	},
 } as const
 
-const typesSchema = z.string().refine(
-	(value) =>
-		value
-			.split(',')
-			.map((item) => item.trim())
-			.every((item) => (aiRuleTypes as readonly string[]).includes(item)),
-	`must be comma-separated values of ${aiRuleTypes.join(', ')}`
-)
-
 const list: ApiEndpointSpec = {
 	id: 'ai-rules.list',
 	commandPath: ['ai-rules', 'list'],
@@ -38,7 +28,12 @@ const list: ApiEndpointSpec = {
 	bodyMode: 'none',
 	pathParams: [projectCodeParam],
 	queryOptions: [
-		{ name: 'types', type: 'string', describe: help.types, schema: typesSchema },
+		{
+			name: 'types',
+			type: 'string',
+			describe: help.types,
+			schema: choiceListSchema(aiRuleTypes),
+		},
 		{ name: 'enabled', type: 'boolean', describe: help.enabled },
 	],
 	transformQuery: (query) => ({ ...query, types: splitList(query.types) }),

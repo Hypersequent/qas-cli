@@ -84,12 +84,21 @@ function allowCustomFieldOptions(yargs: Argv, spec: ApiEndpointSpec): void {
 		for (const name of [...Object.keys(key), ...Object.values(alias).flat(), ...custom]) {
 			known.add(name).add(Parser.camelCase(name))
 		}
+		const unknownOptions = Object.keys(argv).filter((name) => !known.has(name))
 		const unknown = [
 			...argv._.slice(spec.commandPath.length + 1).map(String),
-			...Object.keys(argv).filter((name) => !known.has(name)),
+			// Leave out yargs' camelCase copy of an unknown --kebab-case option, as strict mode does
+			...unknownOptions.filter(
+				(name) =>
+					!unknownOptions.some((other) => other !== name && Parser.camelCase(other) === name)
+			),
 		]
-		if (unknown.length === 0) return true
-		return `Unknown argument${unknown.length > 1 ? 's' : ''}: ${unknown.join(', ')}`
+		if (unknown.length > 0) {
+			return `Unknown argument${unknown.length > 1 ? 's' : ''}: ${unknown.join(', ')}`
+		}
+		// yargs reads a --cf-* option given without a value as true; "true" given as a value stays text.
+		const bare = custom.find((name) => [argv[name]].flat().some((v) => typeof v === 'boolean'))
+		return bare === undefined ? true : `--${bare} needs a value: --${bare} <value>`
 	})
 }
 

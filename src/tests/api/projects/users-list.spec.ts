@@ -41,8 +41,8 @@ describe('mocked', () => {
 		expect(result).toEqual(mockResponse)
 	})
 
-	test('passes the role filter', async ({ project }) => {
-		await runCommand('--project-code', project.code, '--roles', 'user, test-runner')
+	test('passes the role filter, without empty items', async ({ project }) => {
+		await runCommand('--project-code', project.code, '--roles', 'user, test-runner,')
 		expect(lastSearchParams!.getAll('roles')).toEqual(['user', 'test-runner'])
 	})
 })

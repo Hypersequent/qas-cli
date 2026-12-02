@@ -56,22 +56,6 @@ const help = {
 			},
 		],
 	},
-	bulkCreate: {
-		describe: 'Create or update multiple folders at once.',
-		epilog: apiDocsEpilog('folders', 'upsert-folders'),
-		examples: [
-			{
-				usage:
-					'$0 api folders bulk-create --project-code PRJ --folders \'[{"path": ["Suite", "Auth"]}]\'',
-				description: 'Create nested folders',
-			},
-			{
-				usage:
-					'$0 api folders bulk-create --project-code PRJ --body \'{"folders": [{"path": ["Suite", "Auth"]}]}\'',
-				description: 'Create folders using --body',
-			},
-		],
-	},
 	get: {
 		describe: 'Get a folder by ID.',
 		epilog: apiDocsEpilog('folders', 'get-folder'),
@@ -113,6 +97,22 @@ const help = {
 			{
 				usage: '$0 api folders create --project-code PRJ --body \'{"title": "Login"}\'',
 				description: 'Create a root folder using --body',
+			},
+		],
+	},
+	bulkCreate: {
+		describe: 'Create or update multiple folders at once.',
+		epilog: apiDocsEpilog('folders', 'upsert-folders'),
+		examples: [
+			{
+				usage:
+					'$0 api folders bulk-create --project-code PRJ --folders \'[{"path": ["Suite", "Auth"]}]\'',
+				description: 'Create nested folders',
+			},
+			{
+				usage:
+					'$0 api folders bulk-create --project-code PRJ --body \'{"folders": [{"path": ["Suite", "Auth"]}]}\'',
+				description: 'Create folders using --body',
 			},
 		],
 	},
@@ -204,44 +204,6 @@ const list: ApiEndpointSpec = {
 	examples: help.list.examples,
 	execute: async (api, { pathParams, query }) => {
 		printJson(await api.folders.list(pathParams['project-code'], query as ListFoldersRequest))
-	},
-}
-
-const bulkCreate: ApiEndpointSpec = {
-	id: 'folders.bulk-create',
-	commandPath: ['folders', 'bulk-create'],
-	describe: help.bulkCreate.describe,
-	bodyMode: 'json',
-	pathParams: [projectCodeParam],
-	fieldOptions: [
-		{
-			name: 'folders',
-			type: 'string',
-			describe: help.folders,
-			schema: BulkCreateFoldersRequestSchema,
-			jsonParse: true,
-		},
-	],
-	transformFields: (fields) => {
-		// The API expects the parsed array directly, not wrapped in an object
-		return { folders: fields.folders }
-	},
-	check: (argv) => {
-		return argv.body !== undefined || argv['body-file'] !== undefined || argv.folders !== undefined
-			? true
-			: 'Either --body, --body-file, or --folders is required'
-	},
-	epilog: help.bulkCreate.epilog,
-	examples: help.bulkCreate.examples,
-	execute: async (api, { pathParams, body }) => {
-		// The body.folders contains the array; API expects the array directly
-		const folders = (body as Record<string, unknown>).folders
-		printJson(
-			await api.folders.bulkCreate(
-				pathParams['project-code'],
-				folders as Parameters<typeof api.folders.bulkCreate>[1]
-			)
-		)
 	},
 }
 
@@ -337,6 +299,44 @@ const create: ApiEndpointSpec = {
 			await api.folders.create(
 				pathParams['project-code'],
 				body as Parameters<typeof api.folders.create>[1]
+			)
+		)
+	},
+}
+
+const bulkCreate: ApiEndpointSpec = {
+	id: 'folders.bulk-create',
+	commandPath: ['folders', 'bulk-create'],
+	describe: help.bulkCreate.describe,
+	bodyMode: 'json',
+	pathParams: [projectCodeParam],
+	fieldOptions: [
+		{
+			name: 'folders',
+			type: 'string',
+			describe: help.folders,
+			schema: BulkCreateFoldersRequestSchema,
+			jsonParse: true,
+		},
+	],
+	transformFields: (fields) => {
+		// The API expects the parsed array directly, not wrapped in an object
+		return { folders: fields.folders }
+	},
+	check: (argv) => {
+		return argv.body !== undefined || argv['body-file'] !== undefined || argv.folders !== undefined
+			? true
+			: 'Either --body, --body-file, or --folders is required'
+	},
+	epilog: help.bulkCreate.epilog,
+	examples: help.bulkCreate.examples,
+	execute: async (api, { pathParams, body }) => {
+		// The body.folders contains the array; API expects the array directly
+		const folders = (body as Record<string, unknown>).folders
+		printJson(
+			await api.folders.bulkCreate(
+				pathParams['project-code'],
+				folders as Parameters<typeof api.folders.bulkCreate>[1]
 			)
 		)
 	},
@@ -492,11 +492,11 @@ const del: ApiEndpointSpec = {
 
 export const folderSpecs: ApiEndpointSpec[] = [
 	list,
-	bulkCreate,
 	get,
 	tree,
 	path,
 	create,
+	bulkCreate,
 	update,
 	move,
 	copy,
