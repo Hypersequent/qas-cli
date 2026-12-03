@@ -603,7 +603,7 @@ qasphere skill uninstall                     # Remove from every agent
 
 Run `qasphere skill install -h` for the list of supported agents. If it finds none of them, it still installs the skill to `~/.agents/skills/qas-cli/`. For agents that read neither, see [Other agents](https://qasphere.com/docs/cli/agent-skill/#other-agents).
 
-The skill is written once to `~/.agents/skills/qas-cli/`, and symlinked into the skills directory of every other agent (e.g. `~/.claude/skills/qas-cli`). Where symlinks are unavailable, the agent gets a copy instead. Codex, Cline, Zed, and other agents that read `~/.agents/skills` load it from there, so they get it with any install. This is the same layout `npx skills add -g` uses, so either tool can update the other's install.
+The skill is written once to `~/.agents/skills/qas-cli/`, and symlinked into the skills directory of every other agent (e.g. `~/.claude/skills/qas-cli`). Where symlinks are unavailable, the agent gets a copy instead. Codex, Cursor, Gemini CLI, GitHub Copilot, and other agents that read `~/.agents/skills` load it from there, so they get it with any install and no link of their own. This is the same layout `npx skills add -g` uses, so either tool can update the other's install.
 
 The skill version always matches the CLI version. When the CLI finds an older installed copy, it updates it on the next `qasphere` command. If it can't, for example inside an agent's sandbox, it warns at most once a day; run `qasphere skill install` from your terminal to update it.
 

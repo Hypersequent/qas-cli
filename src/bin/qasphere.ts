@@ -2,7 +2,7 @@
 
 import { hideBin } from 'yargs/helpers'
 import { run } from '../commands/main'
-import { refreshAgentSkill } from '../commands/skill'
+import { refreshAgentSkill, shouldRefreshSkill } from '../commands/skill'
 import { validateNodeVersion } from '../utils/misc'
 import { REQUIRED_NODE_VERSION } from '../utils/config'
 import chalk from 'chalk'
@@ -17,9 +17,8 @@ if (!validateNodeVersion()) {
 
 const args = hideBin(process.argv)
 
-// Here rather than in run() so tests driving run() never touch the real home directory. Tab
-// completion runs the CLI too, and a notice there would land in the middle of the shell prompt.
-if (args[0] !== 'skill' && args[0] !== '--get-yargs-completions') {
+// Here rather than in run() so tests driving run() never touch the real home directory
+if (shouldRefreshSkill(args)) {
 	refreshAgentSkill()
 }
 

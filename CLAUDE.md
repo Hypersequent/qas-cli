@@ -32,7 +32,14 @@ Node.js compatibility tests: `cd mnode-test && ./docker-test.sh` (requires Docke
 
 - `src/bin/qasphere.ts` — Entry point (`#!/usr/bin/env node`). Validates Node version, updates an outdated installed agent skill (except for `skill` commands and tab completion), delegates to `run()`.
 - `src/commands/main.ts` — Yargs setup. Registers three upload commands (`junit-upload`, `playwright-json-upload`, `allure-upload`) as instances of `ResultUploadCommandModule`, plus the `auth`, `api` and `skill` commands.
-- `src/commands/skill.ts` — `skill install|status|uninstall` and the skill offer at the end of `auth login`. The file operations live in `src/utils/skill.ts`: the agent table (mirroring the global paths of [vercel-labs/skills](https://github.com/vercel-labs/skills)), one real copy in `~/.agents/skills/qas-cli/` symlinked into other agents' skill directories (copy fallback), and the version check against `CLI_VERSION`.
+- `src/commands/skill.ts` — `skill install|status|uninstall` and the skill offer at the end of `auth login`. The file operations live in `src/utils/skill.ts`:
+  - The agent table mirrors the global paths and detection of [vercel-labs/skills](https://github.com/vercel-labs/skills). Agents move their skill directories, so whenever you touch the skill code or prepare a release, compare `getAgents()` with upstream's [`src/agents/definitions.ts`](https://github.com/vercel-labs/skills/blob/main/src/agents/definitions.ts):
+    - Update the paths and detected directories of the agents we list from upstream's `globalSkillsDir` and `detectInstalled`.
+    - An agent for which upstream's `readsCanonicalGlobally()` is true (its `skillsDir` is `.agents/skills` and `globalReadsCanonical` isn't `false`) reads `~/.agents/skills`. Its `skillsDir` here is the shared directory, since a link of its own would load the skill twice.
+    - When an agent's directory moves, keep the old one in `legacySkillsDirs`. Install and uninstall then remove what earlier installs left there, and refresh keeps an old copy current.
+  - One real copy lives in `~/.agents/skills/qas-cli/`, symlinked into other agents' skill directories, with a copy as the fallback.
+  - Install and uninstall touch only the skill's own files. A copy with the user's files next to it gets its `SKILL.md` rewritten in place, or removed on uninstall, and a folder without our `SKILL.md` is left alone.
+  - Installed copies are kept at `CLI_VERSION`, but the `auth login` offer never replaces a newer shared copy.
 - `skills/qas-cli/SKILL.md` — The bundled agent skill, shipped in the npm package. Its `metadata.version` must equal the `package.json` version; `src/tests/skill.spec.ts` fails otherwise, so bump both together.
 - `src/commands/resultUpload.ts` — `ResultUploadCommandModule` defines CLI options shared by both commands. Loads env vars, then delegates to `ResultUploadCommandHandler`.
 

@@ -1,6 +1,6 @@
 import type { Argv, CommandModule } from 'yargs'
 import chalk from 'chalk'
-import { statSync, writeFileSync } from 'node:fs'
+import { lstatSync, rmSync, writeFileSync, type Stats } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import { confirm, isInteractive } from '../utils/prompt'
@@ -9,6 +9,7 @@ import {
 	getAgents,
 	getSkillStatus,
 	installSkill,
+	isForeign,
 	isOutdated,
 	readSkillVersion,
 	refreshSkill,
@@ -16,12 +17,14 @@ import {
 	skillDirFor,
 	uninstallSkill,
 	type Agent,
-	type InstallResult,
+	type Installation,
+	type UninstallResult,
 } from '../utils/skill'
 import { CLI_VERSION } from '../utils/version'
 
 const SKILL_LABEL = 'QA Sphere agent skill'
 const OTHER_AGENTS_DOCS_URL = 'https://qasphere.com/docs/cli/agent-skill/#other-agents'
+const KEPT_REASON = 'holds files that are not part of the skill'
 
 const tildify = (path: string): string => {
 	const home = homedir()
@@ -37,17 +40,22 @@ const withAgentOption = (yargs: Argv) =>
 		alias: 'a',
 		type: 'string',
 		array: true,
+		requiresArg: true, // Without it, a bare --agent parses to [] and installs for every detected agent
 		choices: getAgents().map((agent) => agent.id),
 		describe: 'Agent to target; repeat for several',
 	})
 
-function printInstalled(results: InstallResult[]): void {
+function printInstalled({ version, results }: Installation): void {
 	const shared = sharedSkillDir()
-	console.log(`Installed the ${SKILL_LABEL} v${CLI_VERSION}:`)
+	console.log(`Installed the ${SKILL_LABEL} v${version}:`)
 	if (results.length === 0) {
 		console.log(`  ${chalk.green('✓')} ${tildify(shared)}`)
 	}
-	for (const { agent, dir, linkedTo } of results) {
+	for (const { agent, dir, linkedTo, kept } of results) {
+		if (kept) {
+			console.log(`  ${chalk.yellow('!')} ${agent.name}: skipped, ${tildify(dir)} ${KEPT_REASON}`)
+			continue
+		}
 		const target = linkedTo ? ` -> ${tildify(linkedTo)}` : ''
 		console.log(`  ${chalk.green('✓')} ${agent.name}: ${tildify(dir)}${target}`)
 	}
@@ -114,20 +122,22 @@ function handleStatus(): void {
 }
 
 function handleUninstall(): void {
-	let removed: string[]
+	let result: UninstallResult
 	try {
-		removed = uninstallSkill()
+		result = uninstallSkill()
 	} catch (e) {
 		console.error(chalk.red('Error:') + ` Could not remove the ${SKILL_LABEL}: ${errorMessage(e)}`)
 		process.exit(1)
 	}
 
-	if (removed.length === 0) {
+	if (result.removed.length === 0 && result.partial.length === 0) {
 		console.log(`The ${SKILL_LABEL} is not installed.`)
-		return
 	}
-	for (const dir of removed) {
+	for (const dir of result.removed) {
 		console.log(`Removed ${tildify(dir)}`)
+	}
+	for (const dir of result.partial) {
+		console.log(`Removed the skill from ${tildify(dir)}; kept the other files there`)
 	}
 }
 
@@ -136,7 +146,7 @@ export async function offerSkillInstall(): Promise<void> {
 	if (!isInteractive()) return
 
 	const pending = getSkillStatus(detectAgents()).filter(
-		(status) => !status.version || isOutdated(status.version)
+		(status) => (!status.version || isOutdated(status.version)) && !isForeign(status.dir)
 	)
 	if (pending.length === 0) return
 
@@ -149,7 +159,12 @@ export async function offerSkillInstall(): Promise<void> {
 	}
 
 	try {
-		printInstalled(installSkill(pending.map((status) => status.agent)))
+		printInstalled(
+			installSkill(
+				pending.map((status) => status.agent),
+				{ keepNewer: true }
+			)
+		)
 	} catch (e) {
 		console.error(
 			chalk.yellow('Warning:') +
@@ -158,19 +173,33 @@ export async function offerSkillInstall(): Promise<void> {
 	}
 }
 
+/** Whether to update the skill before running `args`: every command but `skill` and tab completion */
+export function shouldRefreshSkill(args: string[]): boolean {
+	// Global flags such as --verbose can come before the command, and none of them takes a value.
+	// Tab completion runs the CLI too, and a notice there would land in the middle of the shell prompt.
+	const command = args.find((arg) => !arg.startsWith('-'))
+	return command !== 'skill' && args[0] !== '--get-yargs-completions'
+}
+
 const WARNING_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 // A failed update fails again on every run, e.g. inside an agent's sandbox. The marker sits in the
 // temp directory because sandboxes that block writes to the home directory usually allow it.
 function shouldWarnAboutFailedUpdate(): boolean {
-	const marker = join(tmpdir(), `qasphere-skill-warning-${process.getuid?.() ?? 0}-${CLI_VERSION}`)
+	const uid = process.getuid?.()
+	const marker = join(tmpdir(), `qasphere-skill-warning-${uid ?? 0}-${CLI_VERSION}`)
+	// lstat and an exclusive create, so a link another user plants in a shared /tmp is never followed
+	let stat: Stats | undefined
 	try {
-		if (Date.now() - statSync(marker).mtimeMs < WARNING_INTERVAL_MS) return false
+		stat = lstatSync(marker, { throwIfNoEntry: false })
 	} catch {
-		// No warning yet
+		// An unusable temp directory, e.g. TMPDIR pointing at a file, must not stop the command
 	}
+	const ours = stat?.isFile() && (uid === undefined || stat.uid === uid)
+	if (stat && ours && Date.now() - stat.mtimeMs < WARNING_INTERVAL_MS) return false
 	try {
-		writeFileSync(marker, '')
+		rmSync(marker, { force: true })
+		writeFileSync(marker, '', { flag: 'wx' })
 	} catch {
 		// Warn every time rather than never
 	}
@@ -179,17 +208,24 @@ function shouldWarnAboutFailedUpdate(): boolean {
 
 /** Keeps installed copies at the CLI's version; runs before every command but `skill`. */
 export function refreshAgentSkill(): void {
+	let updated: string[] = []
+	let failures: string[]
 	try {
-		if (refreshSkill().length > 0) {
-			console.error(chalk.yellow(`Updated the ${SKILL_LABEL} to v${CLI_VERSION}.`))
-		}
+		const result = refreshSkill()
+		updated = result.updated
+		failures = result.failed.map(({ dir, error }) => `${tildify(dir)}: ${errorMessage(error)}`)
 	} catch (e) {
-		if (shouldWarnAboutFailedUpdate()) {
-			console.error(
-				chalk.yellow('Warning:') +
-					` Could not update the ${SKILL_LABEL}: ${errorMessage(e)}. Run "qasphere skill install" to update it.`
-			)
-		}
+		failures = [errorMessage(e)]
+	}
+
+	if (updated.length > 0) {
+		console.error(chalk.yellow(`Updated the ${SKILL_LABEL} to v${CLI_VERSION}.`))
+	}
+	if (failures.length > 0 && shouldWarnAboutFailedUpdate()) {
+		console.error(
+			chalk.yellow('Warning:') +
+				` Could not update the ${SKILL_LABEL}: ${failures.join('; ')}. Run "qasphere skill install" to update it.`
+		)
 	}
 }
 
