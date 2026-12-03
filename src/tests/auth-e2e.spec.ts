@@ -1,6 +1,15 @@
 import { HttpResponse, http } from 'msw'
 import { setupServer } from 'msw/node'
-import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -72,11 +81,19 @@ const mockState = vi.hoisted(() => ({
 	keyringMode: 'unavailable' as 'unavailable' | 'available',
 	keyringStore: new Map<string, string>(),
 	testHomeDir: '',
+	interactive: false,
+	confirmQuestions: [] as string[],
+	confirmAnswer: true,
 }))
 
 vi.mock('../utils/prompt', () => ({
 	ensureInteractive: () => {},
+	isInteractive: () => mockState.interactive,
 	prompt: async () => mockState.teamName,
+	confirm: async (question: string) => {
+		mockState.confirmQuestions.push(question)
+		return mockState.confirmAnswer
+	},
 }))
 
 vi.mock('../utils/browser', () => ({
@@ -176,6 +193,15 @@ beforeEach(() => {
 	mockState.keyringMode = 'unavailable'
 	mockState.keyringStore.clear()
 	mockState.teamName = 'acme'
+	mockState.interactive = false
+	mockState.confirmQuestions = []
+	mockState.confirmAnswer = true
+	vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+	vi.stubEnv('CODEX_HOME', '')
+	vi.stubEnv('XDG_CONFIG_HOME', '')
+	vi.stubEnv('VIBE_HOME', '')
+	vi.stubEnv('APPDATA', '')
+	vi.stubEnv('FLATPAK_XDG_CONFIG_HOME', '')
 
 	// Clear credential env vars so resolveCredentialSource() doesn't short-circuit
 	// to the env_var source, allowing tests to use test-isolated keyring/file/dotenv paths.
@@ -202,6 +228,7 @@ afterEach(() => {
 		rmSync(testHomeDir, { recursive: true })
 	}
 
+	vi.unstubAllEnvs()
 	vi.restoreAllMocks()
 })
 
@@ -216,6 +243,73 @@ describe('auth login (device flow)', () => {
 		expect(log).toHaveBeenCalledWith(expect.stringContaining('settings/oauth/device?code='))
 		expect(log).toHaveBeenCalledWith(expect.stringContaining(`Logged in to ${tenantUrl}`))
 		expect(log).toHaveBeenCalledWith(expect.stringContaining('credentials.json'))
+	})
+
+	test('device flow offers the agent skill to detected agents', async () => {
+		server.use(deviceCodeHandler(), tokenSuccessHandler())
+		const claudeSkill = join(testHomeDir, '.claude', 'skills', 'qas-cli', 'SKILL.md')
+
+		// No prompt in a non-interactive shell
+		mkdirSync(join(testHomeDir, '.claude'))
+		await runCommand('auth login')
+		expect(mockState.confirmQuestions).toEqual([])
+
+		// Declined
+		mockState.interactive = true
+		mockState.confirmAnswer = false
+		await runCommand('auth login')
+		expect(mockState.confirmQuestions).toEqual([
+			'Install the QA Sphere agent skill for Claude Code? [Y/n] ',
+		])
+		expect(existsSync(claudeSkill)).toBe(false)
+
+		// Accepted
+		mockState.confirmAnswer = true
+		await runCommand('auth login')
+		expect(existsSync(claudeSkill)).toBe(true)
+
+		// Nothing to offer once installed
+		mockState.confirmQuestions = []
+		await runCommand('auth login')
+		expect(mockState.confirmQuestions).toEqual([])
+
+		// A newer CLI's shared copy stays when an older one links a new agent to it
+		const sharedSkill = join(testHomeDir, '.agents', 'skills', 'qas-cli', 'SKILL.md')
+		const newer = "---\nname: qas-cli\nmetadata:\n  version: '99.0.0'\n---\n"
+		writeFileSync(sharedSkill, newer)
+		mkdirSync(join(testHomeDir, '.kiro'))
+		await runCommand('auth login')
+		expect(mockState.confirmQuestions).toEqual([
+			'Install the QA Sphere agent skill for Kiro CLI? [Y/n] ',
+		])
+		expect(readFileSync(sharedSkill, 'utf-8')).toBe(newer)
+		expect(readFileSync(join(testHomeDir, '.kiro', 'skills', 'qas-cli', 'SKILL.md'), 'utf-8')).toBe(
+			newer
+		)
+		expect(log).toHaveBeenCalledWith('Installed the QA Sphere agent skill v99.0.0:')
+
+		// Also when the shared copy links to a newer checkout, as `npx skills add` from one leaves it
+		const shared = join(testHomeDir, '.agents', 'skills', 'qas-cli')
+		const checkout = join(testHomeDir, 'checkout', 'skills', 'qas-cli')
+		mkdirSync(checkout, { recursive: true })
+		writeFileSync(join(checkout, 'SKILL.md'), newer)
+		rmSync(shared, { recursive: true })
+		symlinkSync(checkout, shared)
+		mkdirSync(join(testHomeDir, '.roo'))
+		mockState.confirmQuestions = []
+		await runCommand('auth login')
+		expect(mockState.confirmQuestions).toEqual([
+			'Install the QA Sphere agent skill for Roo Code? [Y/n] ',
+		])
+		expect(lstatSync(shared).isSymbolicLink()).toBe(true)
+		const rooSkill = join(testHomeDir, '.roo', 'skills', 'qas-cli', 'SKILL.md')
+		expect(readFileSync(rooSkill, 'utf-8')).toBe(newer)
+
+		// Roo Code follows when a later install replaces the link with a real copy
+		rmSync(shared)
+		mkdirSync(shared)
+		writeFileSync(sharedSkill, 'replaced')
+		expect(readFileSync(rooSkill, 'utf-8')).toBe('replaced')
 	})
 
 	test('device flow leaves no SIGINT listener on success', async () => {
