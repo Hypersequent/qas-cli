@@ -24,7 +24,7 @@ const help = {
 	'report-id': 'Report ID or sequence number.',
 	'report-ids': 'Comma-separated report IDs or sequence numbers (e.g., "3,4"), at most 1000.',
 	'report-types': 'Comma-separated report types to filter by.',
-	'user-ids': 'Comma-separated IDs of the users who created the reports (see users list).',
+	'user-ids': 'Comma-separated IDs of the users who created the reports (see projects users list).',
 	'created-after':
 		'Reports created at or after this time (RFC 3339, e.g., "2026-10-01T00:00:00Z").',
 	'created-before':

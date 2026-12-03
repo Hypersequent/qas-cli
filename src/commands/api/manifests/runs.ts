@@ -51,7 +51,7 @@ const help = {
 	description: 'Optional description for the test run (supports HTML).',
 	'milestone-id': 'ID of the milestone to associate with this run.',
 	'configuration-id': 'ID of the configuration to associate with this run.',
-	'assignment-id': 'ID of the user to assign to this run.',
+	'assignment-id': 'ID of the user to assign to this run (see projects users list).',
 	'is-automated':
 		'Whether automated tests execute the run (defaults to true). Pass false for a run people execute manually.',
 	'query-plans':
@@ -83,12 +83,13 @@ const help = {
 		'New run type: static, static_struct or live. Switching to or from live also needs --query-plans.',
 	'update-description': 'Description of the test run (supports HTML).',
 	'update-milestone-id': 'Milestone to move the run to; 0 takes it out of its milestone.',
-	'update-assignment-id': 'User to assign the run to; 0 unassigns it.',
+	'update-assignment-id':
+		'ID of the user to assign the run to (see projects users list); 0 unassigns it.',
 	'update-configuration-id': 'Configuration of the run; "" removes it.',
 	'update-integration-issue-id':
 		'Issue to link the run to in the project\'s Jira or Linear integration; "" removes the link.',
 	'update-query-plans':
-		'JSON array that replaces the whole selection of the run; a query plan left out is removed. A query plan sent with its "id" (see runs selections) is replaced by the fields sent with it, so send all its current fields to keep it. Test cases that stay keep their results.\nExample: \'[{"id": 3, "tagIds": [1]}, {"folderIds": [2]}]\'',
+		'JSON array that replaces the whole selection of the run; a query plan left out is removed. A query plan sent with its "id" (see runs selections) is replaced by the fields sent with it, so send all its current fields to keep it: the IDs of its tcases, folders and tags as tcaseIds, folderIds and tagIds, and its priorities. Test cases that stay keep their results.\nExample: \'[{"id": 3, "tagIds": [1]}, {"folderIds": [2]}]\'',
 	'move-milestone-id': 'Milestone to move the runs to; 0 takes them out of their milestone.',
 	'run-type': 'Run type to preview: static, static_struct, or live.',
 	'preview-run-id':
@@ -174,7 +175,7 @@ const help = {
 	},
 	selections: {
 		describe:
-			"Get a run's selections (its query plans), to change one with runs update, which replaces them all.",
+			"Get a run's selections (its query plans), to change one with runs update, which replaces them all. Its --query-plans takes the IDs of a selection's tcases, folders and tags as tcaseIds, folderIds and tagIds.",
 		epilog: apiDocsEpilog('run', 'get-run-selections'),
 		examples: [
 			{

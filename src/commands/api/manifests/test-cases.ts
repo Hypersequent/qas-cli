@@ -87,7 +87,7 @@ const help = {
 	'step-ids':
 		'Comma-separated shared step IDs: test cases that use one of them (see shared-steps list).',
 	'author-ids':
-		'Comma-separated IDs of the users who created the test cases to filter by (see users list).',
+		'Comma-separated IDs of the users who created the test cases to filter by (see projects users list).',
 	'tcase-created-after':
 		'Test cases created at or after this time (RFC 3339, e.g., "2026-01-01T00:00:00Z").',
 	'tcase-created-before':
@@ -594,14 +594,14 @@ const tcaseCreate: ApiEndpointSpec = {
 			name: 'links',
 			type: 'string',
 			describe: help.links,
-			schema: CreateTCaseShape.links.unwrap(),
+			schema: CreateTCaseShape.links.unwrap().unwrap(),
 			jsonParse: true,
 		},
 		{
 			name: 'files',
 			type: 'string',
 			describe: help.files,
-			schema: CreateTCaseShape.files.unwrap(),
+			schema: CreateTCaseShape.files.unwrap().unwrap(),
 			jsonParse: true,
 		},
 	],
@@ -733,14 +733,14 @@ const tcaseUpdate: ApiEndpointSpec = {
 			name: 'links',
 			type: 'string',
 			describe: help.links,
-			schema: UpdateTCaseRequestSchema.shape.links.unwrap(),
+			schema: UpdateTCaseRequestSchema.shape.links.unwrap().unwrap(),
 			jsonParse: true,
 		},
 		{
 			name: 'files',
 			type: 'string',
 			describe: help.files,
-			schema: UpdateTCaseRequestSchema.shape.files.unwrap(),
+			schema: UpdateTCaseRequestSchema.shape.files.unwrap().unwrap(),
 			jsonParse: true,
 		},
 	],
