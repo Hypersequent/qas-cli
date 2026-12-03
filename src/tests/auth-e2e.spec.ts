@@ -699,13 +699,15 @@ describe('auth status credential sources', () => {
 		}
 	})
 
-	test('shows invalid status when credentials are bad', async () => {
+	test('shows invalid status and exits 1 when credentials are bad', async () => {
+		const exit = mockProcessExit()
 		process.env.QAS_TOKEN = 'bad-token'
 		process.env.QAS_URL = tenantUrl
 
-		await runCommand('auth status')
+		await runCommand('auth status').catch(() => {})
 
 		expect(log).toHaveBeenCalledWith(expect.stringContaining('invalid or expired'))
+		expect(exit).toHaveBeenCalledWith(1)
 	})
 
 	test('shows not logged in when no credentials found', async () => {
@@ -1098,6 +1100,19 @@ describe('credential resolution edge cases', () => {
 		} finally {
 			process.chdir(origCwd)
 		}
+	})
+
+	test('rejects a QAS_URL that is not an http or https URL', async () => {
+		const exit = mockProcessExit()
+		process.env.QAS_TOKEN = testApiKey
+		process.env.QAS_URL = 'notaurl'
+
+		await runCommand('api projects list').catch(() => {})
+
+		expect(err).toHaveBeenCalledWith(
+			expect.stringContaining('QAS_URL (from env_var) must be an http or https URL')
+		)
+		expect(exit).toHaveBeenCalledWith(1)
 	})
 })
 

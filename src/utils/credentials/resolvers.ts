@@ -207,13 +207,13 @@ QAS_TOKEN=your_token
 QAS_URL=http://your-qasphere-instance-url
 
 # Example:
-# QAS_TOKEN=tst0000001.1CKCEtest_JYyckc3zYtest.dhhjYY3BYEoQH41e62itest
+# QAS_TOKEN=apikey_tst0000001.1CKCEtest_JYyckc3zYtest.dhhjYY3BYEoQH41e62itest
 # QAS_URL=https://tenant_id.eu1.qasphere.com`)
 		)
 		console.error('\nOr export them as environment variables:')
 		console.error(
 			chalk.green(`
-export QAS_TOKEN=tst0000001.1CKCEtest_JYyckc3zYtest.dhhjYY3BYEoQH41e62itest
+export QAS_TOKEN=apikey_tst0000001.1CKCEtest_JYyckc3zYtest.dhhjYY3BYEoQH41e62itest
 export QAS_URL=https://tenant_id.eu1.qasphere.com`)
 		)
 		process.exit(1)
@@ -227,8 +227,19 @@ export QAS_URL=https://tenant_id.eu1.qasphere.com`)
 		}
 	}
 
+	if (!isHttpUrl(resolved.tenantUrl)) {
+		console.error(
+			`${chalk.red('Error:')} QAS_URL (from ${resolved.source}) must be an http or https URL, like https://tenant_id.eu1.qasphere.com`
+		)
+		process.exit(1)
+	}
+
 	return {
 		token: resolved.token,
 		baseUrl: resolved.tenantUrl,
 	}
+}
+
+function isHttpUrl(value: string): boolean {
+	return URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol)
 }

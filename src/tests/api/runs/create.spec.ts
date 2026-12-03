@@ -328,7 +328,7 @@ describe('validation errors', () => {
 					'--query-plans',
 					'[{"tcaseIds": ["abc"]}]'
 				),
-			/tcaseIds is not allowed for "live" runs/
+			/--query-plans\.0\.tcaseIds: tcaseIds is not allowed for "live" runs/
 		)
 	})
 

@@ -69,8 +69,12 @@ export async function executeCommand(
 			if (!existsSync(filePath)) {
 				throw new Error(`File not found: ${filePath}`)
 			}
+			const stats = statSync(filePath)
+			if (!stats.isFile()) {
+				throw new Error(`Not a file: ${filePath}`)
+			}
 			if (spec.maxSize !== undefined) {
-				const fileSize = statSync(filePath).size
+				const fileSize = stats.size
 				if (fileSize > spec.maxSize) {
 					const maxMiB = (spec.maxSize / (1024 * 1024)).toFixed(0)
 					throw new Error(
@@ -121,6 +125,10 @@ export async function executeCommand(
 	try {
 		await spec.execute(api, { pathParams, query, body })
 	} catch (e) {
-		handleApiValidationError(e, argumentMap)
+		handleApiValidationError(
+			e,
+			argumentMap,
+			args['body-file'] !== undefined ? '--body-file' : '--body'
+		)
 	}
 }

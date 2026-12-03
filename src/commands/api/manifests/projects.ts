@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import {
 	CreateProjectRequestSchema,
 	projectLinksSchema,
@@ -7,7 +6,13 @@ import {
 } from '../../../api/projects'
 import type { GetProjectRequest, ListProjectsRequest } from '../../../api/projects'
 import { printJson, apiDocsEpilog } from '../utils'
-import { commonHelp, paginationOptions, projectCodeParam, splitList } from './utils'
+import {
+	choiceListSchema,
+	commonHelp,
+	paginationOptions,
+	projectCodeParam,
+	splitList,
+} from './utils'
 import type { ApiEndpointSpec } from '../types'
 
 const help = {
@@ -257,22 +262,15 @@ const update: ApiEndpointSpec = {
 	},
 }
 
-const rolesSchema = z.string().refine(
-	(value) =>
-		value
-			.split(',')
-			.map((item) => item.trim())
-			.every((item) => (userRoles as readonly string[]).includes(item)),
-	`must be comma-separated values of ${userRoles.join(', ')}`
-)
-
 const usersList: ApiEndpointSpec = {
 	id: 'projects.users.list',
 	commandPath: ['projects', 'users', 'list'],
 	describe: help.usersList.describe,
 	bodyMode: 'none',
 	pathParams: [projectCodeParam],
-	queryOptions: [{ name: 'roles', type: 'string', describe: help.roles, schema: rolesSchema }],
+	queryOptions: [
+		{ name: 'roles', type: 'string', describe: help.roles, schema: choiceListSchema(userRoles) },
+	],
 	transformQuery: (query) => ({ roles: splitList(query.roles) }),
 	epilog: help.usersList.epilog,
 	examples: help.usersList.examples,

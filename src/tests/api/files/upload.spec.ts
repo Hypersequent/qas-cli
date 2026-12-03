@@ -45,6 +45,13 @@ describe('mocked', () => {
 		)
 	})
 
+	test.each([
+		{ name: 'a missing file', path: () => join(tempDir, 'missing.png'), error: /File not found/ },
+		{ name: 'a directory', path: () => tempDir, error: /Not a file/ },
+	])('rejects $name', async ({ path, error }) => {
+		await expectValidationError(() => runCommand('--file', path()), error)
+	})
+
 	test('accepts file exactly at max size', async () => {
 		const filePath = join(tempDir, 'exact-file.bin')
 		writeFileSync(filePath, Buffer.alloc(1024 * 1024 * 50))

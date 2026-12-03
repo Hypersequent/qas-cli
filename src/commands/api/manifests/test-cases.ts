@@ -100,7 +100,7 @@ const help = {
 		'Move the test cases from --source-project-id instead: after copying, they are deleted there, into its trash as one entry. A filled test case moves only with its template. To move test cases within a project, use test-cases move.',
 	'new-parent-id': 'ID of the folder to move the test cases into.',
 	items:
-		'JSON array of the test cases to move, each with its "id" (ID, sequence number or legacy ID) and its final 0-based "pos" in the folder (a negative pos counts from the end).\nExample: \'[{"id": "12", "pos": 0}, {"id": "13", "pos": -1}]\'',
+		'JSON array of the test cases to move, each with its "id" (ID, sequence number or legacy ID) and its final 0-based "pos" in the folder (a negative pos counts from the end). A template takes its filled test cases along into the positions right after it, so leave room for them: with two filled test cases, a template can be at most -3.\nExample: \'[{"id": "12", "pos": 0}, {"id": "13", "pos": -1}]\'',
 	'add-tags': 'Comma-separated tag titles to add (missing tags are created).',
 	'remove-tags': 'Comma-separated tag titles to remove. A title also in --add is kept.',
 	'add-requirements':

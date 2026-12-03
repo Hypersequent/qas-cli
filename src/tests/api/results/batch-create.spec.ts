@@ -149,14 +149,20 @@ describe('validation errors', () => {
 					'--items',
 					JSON.stringify([{ status: 'passed' }])
 				),
-			/tcaseId.*expected string, received undefined/
+			/--items\.0\.tcaseId: .*expected string, received undefined/
 		)
 	})
 
-	test('rejects empty items array', async () => {
+	test.each([
+		{ items: [], error: /Must contain at least one result item/ },
+		{
+			items: { items: [{ tcaseId: 'tc1', status: 'passed' }] },
+			error: /--items: .*expected array/,
+		},
+	])('rejects --items $items', async ({ items, error }) => {
 		await expectValidationError(
-			() => runCommand('--project-code', 'PRJ', '--run-id', '1', '--items', '[]'),
-			/Must contain at least one result item/
+			() => runCommand('--project-code', 'PRJ', '--run-id', '1', '--items', JSON.stringify(items)),
+			error
 		)
 	})
 })

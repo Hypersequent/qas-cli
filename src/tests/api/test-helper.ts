@@ -315,6 +315,24 @@ export function testBodyInput(
 					/Failed to parse --body as JSON/
 				)
 			})
+
+			test.each(['[]', 'null', '"text"'])(
+				'rejects --body %s, which is not an object',
+				async (body) => {
+					await expectValidationError(
+						() => runCommand(...requiredArgs, '--body', body),
+						/--body: must be a JSON object/
+					)
+				}
+			)
+
+			test('rejects a directory as --body-file', async () => {
+				const { tmpdir } = await import('node:os')
+				await expectValidationError(
+					() => runCommand(...requiredArgs, '--body-file', tmpdir()),
+					/Not a file for --body-file/
+				)
+			})
 		},
 
 		testInvalidBody(invalidBody, expectedPattern, requiredArgs = []) {

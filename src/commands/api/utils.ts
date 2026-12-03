@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import chalk from 'chalk'
 import type { ZodType } from 'zod'
 import {
@@ -72,8 +72,10 @@ export function formatApiError(e: unknown, verbose = false): void {
 
 	if (e instanceof Error) {
 		console.error(`${chalk.red('Error:')} ${e.message}`)
-		if (isVerbose && e.stack) {
-			console.error(chalk.dim(e.stack))
+		// The stack starts with the message just printed.
+		const frames = e.stack?.split('\n').filter((line) => /^\s+at /.test(line))
+		if (isVerbose && frames?.length) {
+			console.error(chalk.dim(frames.join('\n')))
 		}
 	} else {
 		console.error(`${chalk.red('Error:')} ${String(e)}`)
@@ -215,6 +217,17 @@ export function validateOptionValues(
  * Returns the parsed object, or undefined if neither is provided.
  */
 export function parseBodyInput(args: Record<string, unknown>): unknown {
+	const body = readBodyInput(args)
+	if (body !== undefined && (body === null || typeof body !== 'object' || Array.isArray(body))) {
+		const flag = args['body-file'] !== undefined ? '--body-file' : '--body'
+		throw new ArgumentValidationError([
+			{ argument: flag, message: 'must be a JSON object, like {"title": "Test"}' },
+		])
+	}
+	return body
+}
+
+function readBodyInput(args: Record<string, unknown>): unknown {
 	const bodyStr = args['body'] as string | undefined
 	const bodyFile = args['body-file'] as string | undefined
 
@@ -236,6 +249,9 @@ export function parseBodyInput(args: Record<string, unknown>): unknown {
 	if (bodyFile) {
 		if (!existsSync(bodyFile)) {
 			throw new Error(`File not found for --body-file: ${bodyFile}`)
+		}
+		if (!statSync(bodyFile).isFile()) {
+			throw new Error(`Not a file for --body-file: ${bodyFile}`)
 		}
 		const content = readFileSync(bodyFile, 'utf-8')
 		try {
@@ -268,23 +284,22 @@ export function mergeBodyWithFields(
 }
 
 /**
- * Catches RequestValidationError from the API layer and reformats it.
- * Maps root field names to CLI argument names when an argumentMap is provided,
- * otherwise prefixes with --body.
+ * Catches RequestValidationError from the API layer and reformats it. An issue is labelled with
+ * the flag that set its root field, as in `--query-plans.0.tcaseIds`, or else with the body flag,
+ * as in `--body.title`: the format field flags' own validation uses.
  */
-export function handleApiValidationError(e: unknown, argumentMap?: Record<string, string>): never {
+export function handleApiValidationError(
+	e: unknown,
+	argumentMap: Record<string, string> = {},
+	bodyArgument = '--body'
+): never {
 	if (e instanceof RequestValidationError) {
 		const issues = e.zodError.issues.map((issue) => {
-			const fieldPath = issue.path.join('.')
-			const rootField = String(issue.path[0])
-			const argument = argumentMap?.[rootField] ?? '--body'
-			const message =
-				issue.path.length > 1
-					? `${fieldPath}: ${issue.message}`
-					: issue.path.length === 1 && !argumentMap?.[rootField]
-						? `body.${fieldPath}: ${issue.message}`
-						: issue.message
-			return { argument, message }
+			const [root, ...rest] = issue.path.map(String)
+			const flag = root === undefined ? undefined : argumentMap[root]
+			const path = flag ? rest : issue.path.map(String)
+			const argument = [flag ?? bodyArgument, ...path].join('.')
+			return { argument, message: issue.message }
 		})
 		throw new ArgumentValidationError(issues)
 	}

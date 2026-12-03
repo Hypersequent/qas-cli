@@ -1,5 +1,6 @@
 import { describe, test, expect, vi } from 'vitest'
 import { fetchAllPages, iteratePages, jsonResponse, withBaseUrl } from '../../api/utils'
+import { formatApiError } from '../../commands/api/utils'
 
 describe('fetchAllPages', () => {
 	// `cap` is the most rows the server returns in a page, whatever limit it is asked for
@@ -104,5 +105,29 @@ describe('jsonResponse', () => {
 			statusText: 'Gateway Timeout',
 		})
 		await expect(jsonResponse(response)).rejects.toThrow('Gateway Timeout')
+	})
+
+	test('points at QAS_URL when a successful response is not JSON', async () => {
+		const response = new Response('<html></html>', {
+			status: 200,
+			headers: { 'Content-Type': 'text/html' },
+		})
+		await expect(jsonResponse(response)).rejects.toThrow(
+			/Expected JSON from the server, got text\/html\. Check that QAS_URL/
+		)
+	})
+})
+
+describe('formatApiError', () => {
+	test('prints the message once with --verbose, then the stack frames', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+		try {
+			formatApiError(new Error('run not found'), true)
+			const output = error.mock.calls.map((c) => c.join(' ')).join('\n')
+			expect(output.match(/run not found/g)).toHaveLength(1)
+			expect(output).toMatch(/^\s+at /m)
+		} finally {
+			error.mockRestore()
+		}
 	})
 })

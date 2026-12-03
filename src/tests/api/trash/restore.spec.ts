@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { HttpResponse, http, type PathParams } from 'msw'
 import { beforeEach, describe, expect } from 'vitest'
 import type { MessageResponse } from '../../../api/schemas'
@@ -105,8 +108,22 @@ describe('validation errors', () => {
 	test('reports a bad ID in --body against --body', async () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--body', '{"deleteLogIds": ["abc"]}'),
-			/--body: deleteLogIds\.0: trash entry IDs are 23 characters long/
+			/--body\.deleteLogIds\.0: trash entry IDs are 23 characters long/
 		)
+	})
+
+	test('reports a bad ID in --body-file against --body-file', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'qas-trash-test-'))
+		try {
+			const filePath = join(dir, 'body.json')
+			writeFileSync(filePath, '{"deleteLogIds": ["abc"]}')
+			await expectValidationError(
+				() => runCommand('--project-code', 'PRJ', '--body-file', filePath),
+				/--body-file\.deleteLogIds\.0: trash entry IDs are 23 characters long/
+			)
+		} finally {
+			rmSync(dir, { recursive: true })
+		}
 	})
 
 	test('requires IDs or a body', async () => {

@@ -18,15 +18,6 @@ import {
 } from './utils'
 import type { ApiEndpointSpec } from '../types'
 
-/**
- * Accepts either `{ items: [...] }` or a bare array of result items.
- * A bare array is automatically wrapped into the `{ items }` shape.
- */
-const batchCreateResultsInputSchema = z
-	.unknown()
-	.transform((val) => (Array.isArray(val) ? { items: val } : val))
-	.pipe(CreateResultsRequestSchema)
-
 const help = {
 	...commonHelp,
 	'run-id': 'Test run ID.',
@@ -237,15 +228,11 @@ const batchCreate: ApiEndpointSpec = {
 			name: 'items',
 			type: 'string',
 			describe: help.items,
-			schema: batchCreateResultsInputSchema,
+			schema: CreateResultsRequestSchema.shape.items,
 			jsonParse: true,
 		},
 	],
-	transformFields: (fields) => {
-		// items is already parsed and validated (may be wrapped in { items } by the schema transform)
-		const parsed = fields.items as { items: unknown[] }
-		return parsed
-	},
+	transformFields: (fields) => ({ items: fields.items }),
 	check: (argv) => {
 		return argv.body !== undefined || argv['body-file'] !== undefined || argv.items !== undefined
 			? true
