@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+	MAX_BULK_ITEMS,
 	MessageResponse,
 	PaginatedResponse,
 	ResourceId,
@@ -25,6 +26,7 @@ export interface RunTCase {
 	title: string
 	priority: string
 	status: string
+	assignee: { id: number; name: string; email: string; avatar: string | null; role: string } | null
 	folder?: Folder
 }
 
@@ -160,19 +162,36 @@ export const CreateRunLogRequestSchema = z.object({
 
 export type CreateRunLogRequest = z.infer<typeof CreateRunLogRequestSchema>
 
-export const CloneRunRequestSchema = z.object({
-	runId: z.number().int().positive('runId must be a positive integer'),
-	title: z
-		.string()
-		.min(1, 'title must not be empty')
-		.refine(maxChars(255), 'title must be at most 255 characters'),
-	description: z.string().optional(),
-	milestoneId: z.number().int().positive().optional(),
-	configurationId: z.string().optional(),
-	assignmentId: z.number().int().positive().optional(),
-	isAutomated: z.boolean().optional(),
-	integrationIssueId: integrationIssueIdSchema.optional(),
-})
+export const CloneRunRequestSchema = z
+	.object({
+		runId: z.number().int().positive('runId must be a positive integer'),
+		title: z
+			.string()
+			.min(1, 'title must not be empty')
+			.refine(maxChars(255), 'title must be at most 255 characters'),
+		// null clones the run outside any test plan, like leaving it out.
+		planId: z.number().int().positive('planId must be a positive integer').nullable().optional(),
+		description: z.string().optional(),
+		milestoneId: z.number().int().positive().optional(),
+		configurationId: z.string().optional(),
+		assignmentId: z.number().int().positive().optional(),
+		isAutomated: z.boolean().optional(),
+		integrationIssueId: integrationIssueIdSchema.optional(),
+		keepTCaseAssignees: z.boolean().optional(),
+	})
+	// A clone in a test plan takes the plan's milestone, description and issue link.
+	.superRefine((req, ctx) => {
+		if (req.planId == null) return
+		for (const field of ['milestoneId', 'description', 'integrationIssueId'] as const) {
+			if (req[field] !== undefined) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: [field],
+					message: `${field} can't be combined with planId: the clone takes the test plan's milestone, description and issue link`,
+				})
+			}
+		}
+	})
 
 export type CloneRunRequest = z.infer<typeof CloneRunRequestSchema>
 
@@ -189,6 +208,8 @@ export const RunTCaseFiltersSchema = z.object({
 	status: z.array(resultStatusEnum).optional(),
 	automationResults: z.array(automationResultEnum).optional(),
 	automationResultsFilterOp: filterOpEnum.optional(),
+	// 0 matches unassigned test cases.
+	assigneeIds: z.array(z.number().int().nonnegative()).optional(),
 	/** Values by custom field system name. */
 	customFields: z.record(z.string(), z.array(z.string())).optional(),
 })
@@ -290,9 +311,17 @@ export interface RunLog {
 	createdAt: string
 }
 
-export const ListAssignedRunsRequestSchema = z.object(paginationParams)
+export const ListAssignedRunsRequestSchema = z.object({
+	...paginationParams,
+	includeTCaseAssignments: z.boolean().optional(),
+})
 
 export type ListAssignedRunsRequest = z.infer<typeof ListAssignedRunsRequestSchema>
+
+export interface AssignedRun extends RunDetails {
+	// null without includeTCaseAssignments, or when none of the run's test cases is assigned to you.
+	myStatusCounts: Record<string, number> | null
+}
 
 // Without updateToLatestVersion the API changes nothing, but still answers success.
 export const UpdateRunTCaseVersionRequestSchema = z.object({
@@ -305,6 +334,36 @@ export type UpdateRunTCaseVersionRequest = z.infer<typeof UpdateRunTCaseVersionR
 export interface UpdateRunTCaseVersionResponse {
 	message: string
 	removed: boolean
+}
+
+// The API moves at most 100 test cases of a request to their latest version.
+const MAX_RUN_TCASE_VERSION_UPDATES = 100
+
+export const UpdateRunTCaseItemSchema = z.object({
+	tcaseId: z.string().min(1, 'tcaseId must not be empty'),
+	updateToLatestVersion: z.boolean().optional(),
+	allowRunTCaseRemoval: z.boolean().optional(),
+	// 0 unassigns the test case.
+	assigneeId: z.number().int().nonnegative('assigneeId must be a non-negative integer').optional(),
+})
+
+export const UpdateRunTCasesRequestSchema = z.object({
+	tcases: z
+		.array(UpdateRunTCaseItemSchema)
+		.min(1, 'Must contain at least one test case')
+		.max(MAX_BULK_ITEMS, `Must contain at most ${MAX_BULK_ITEMS} test cases`)
+		.refine(
+			(tcases) =>
+				tcases.filter((t) => t.updateToLatestVersion).length <= MAX_RUN_TCASE_VERSION_UPDATES,
+			`Must move at most ${MAX_RUN_TCASE_VERSION_UPDATES} test cases to their latest version`
+		),
+})
+
+export type UpdateRunTCasesRequest = z.infer<typeof UpdateRunTCasesRequestSchema>
+
+export interface UpdateRunTCasesResponse {
+	// In the order of the request; a test case removed from a live run has no version.
+	tcases: { id: string; seq: number; version?: number; removed: boolean }[]
 }
 
 export const createRunApi = (fetcher: typeof fetch) => {
@@ -380,6 +439,18 @@ export const createRunApi = (fetcher: typeof fetch) => {
 					body: JSON.stringify(validated),
 				}
 			).then((r) => jsonResponse<UpdateRunTCaseVersionResponse>(r))
+		},
+
+		updateTCases: async (
+			projectCode: ResourceId,
+			runId: ResourceId,
+			req: UpdateRunTCasesRequest
+		) => {
+			const validated = validateRequest(req, UpdateRunTCasesRequestSchema)
+			return fetcher(`/api/public/v0/project/${projectCode}/run/${runId}/tcase`, {
+				method: 'PATCH',
+				body: JSON.stringify(validated),
+			}).then((r) => jsonResponse<UpdateRunTCasesResponse>(r))
 		},
 
 		get: (projectCode: ResourceId, runId: ResourceId) =>
@@ -477,7 +548,7 @@ export const createRunApi = (fetcher: typeof fetch) => {
 		listAssigned: async (params?: ListAssignedRunsRequest) => {
 			const validated = params ? validateRequest(params, ListAssignedRunsRequestSchema) : {}
 			return fetcher(appendSearchParams(`/api/public/v0/run/assigned/paginated`, validated)).then(
-				(r) => jsonResponse<PaginatedResponse<RunDetails>>(r)
+				(r) => jsonResponse<PaginatedResponse<AssignedRun>>(r)
 			)
 		},
 

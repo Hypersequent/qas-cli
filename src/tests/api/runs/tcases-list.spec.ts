@@ -87,7 +87,9 @@ describe('mocked', () => {
 		expect(lastUrl!.searchParams.getAll('priorities')).toEqual(['low', 'high'])
 	})
 
-	test('passes status, automation result and custom field filters', async ({ project }) => {
+	test('passes status, automation result, assignee and custom field filters', async ({
+		project,
+	}) => {
 		await runCommand(
 			'--project-code',
 			project.code,
@@ -103,6 +105,8 @@ describe('mocked', () => {
 			'1,2',
 			'--tags-filter-op',
 			'and',
+			'--assignee-ids',
+			'12, 0',
 			'--cf-automation',
 			'Automated'
 		)
@@ -111,6 +115,7 @@ describe('mocked', () => {
 		expect(lastUrl!.searchParams.get('automationResultsFilterOp')).toEqual('not')
 		expect(lastUrl!.searchParams.getAll('tags')).toEqual(['1', '2'])
 		expect(lastUrl!.searchParams.get('tagsFilterOp')).toEqual('and')
+		expect(lastUrl!.searchParams.getAll('assigneeIds')).toEqual(['12', '0'])
 		expect(lastUrl!.searchParams.getAll('cf_automation')).toEqual(['Automated'])
 	})
 })
@@ -122,6 +127,13 @@ describe('validation errors', () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--run-id', '1', '--tags', '1,a'),
 			/--tags\.1: .*expected number/
+		)
+	})
+
+	test('rejects a negative assignee ID', async () => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--run-id', '1', '--assignee-ids', '12,-1'),
+			/--assignee-ids\.1: .*expected number to be >=0/
 		)
 	})
 })
