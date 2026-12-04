@@ -2,6 +2,7 @@ import {
 	CreateSharedPreconditionRequestSchema,
 	type ListSharedPreconditionsRequest,
 } from '../../../api/shared-preconditions'
+import { PreconditionItemsSchema } from '../../../api/schemas'
 import { printJson, apiDocsEpilog } from '../utils'
 import { commonHelp, intIdParam, paginationOptions, projectCodeParam } from './utils'
 import type { ApiEndpointSpec } from '../types'
@@ -11,7 +12,9 @@ const help = {
 	id: 'Shared precondition ID.',
 	include: 'Additional fields to include. tcaseCount adds the number of linked test cases.',
 	title: 'Shared precondition title (1-255 characters), unique in the project.',
-	text: 'Precondition text (supports HTML).',
+	text: 'Precondition text (supports HTML), stored as a single item. Mutually exclusive with --items.',
+	items:
+		'JSON array of precondition items, each with "text" (supports HTML) and optional test "data". On update it replaces the current items, so send each item\'s data to keep it. Mutually exclusive with --text.\nExample: \'[{"text": "The user is logged in"}, {"text": "The cart is empty"}]\'',
 	list: {
 		describe: 'List shared preconditions in a project.',
 		epilog: apiDocsEpilog('shared_preconditions', 'list-shared-preconditions'),
@@ -23,7 +26,8 @@ const help = {
 		],
 	},
 	get: {
-		describe: 'Get a shared precondition by ID. The response "text" field contains HTML.',
+		describe:
+			'Get a shared precondition by ID. Its content is in "items", whose "text" contains HTML.',
 		epilog: apiDocsEpilog('shared_preconditions', 'get-shared-precondition'),
 		examples: [
 			{
@@ -42,11 +46,16 @@ const help = {
 					'$0 api shared-preconditions create --project-code PRJ --title "Logged in" --text "<p>The user is logged in</p>"',
 				description: 'Create a shared precondition',
 			},
+			{
+				usage:
+					'$0 api shared-preconditions create --project-code PRJ --title "Checkout ready" --items \'[{"text": "The user is logged in"}, {"text": "The cart has an item"}]\'',
+				description: 'Create a shared precondition with several items',
+			},
 		],
 	},
 	update: {
 		describe:
-			"Update a shared precondition's title or text. Every test case that uses it gets a new version.",
+			"Update a shared precondition's title or items. Every test case that uses it gets a new version.",
 		epilog: apiDocsEpilog('shared_preconditions', 'update-shared-precondition'),
 		examples: [
 			{
@@ -58,7 +67,7 @@ const help = {
 	},
 	delete: {
 		describe:
-			'Delete a shared precondition for good. Test cases that use it keep its text as a standalone precondition.',
+			'Delete a shared precondition for good. Test cases that use it keep its items as a standalone precondition.',
 		epilog: apiDocsEpilog('shared_preconditions', 'delete-shared-precondition'),
 		examples: [
 			{
@@ -118,7 +127,21 @@ const textField = {
 	type: 'string',
 	describe: help.text,
 	schema: CreateSharedPreconditionRequestSchema.shape.text,
+	yargsOption: { conflicts: 'items' },
 } as const
+
+const itemsField = {
+	name: 'items',
+	type: 'string',
+	describe: help.items,
+	schema: PreconditionItemsSchema,
+	jsonParse: true,
+	yargsOption: { conflicts: 'text' },
+} as const
+
+// --text goes as a single item, as the API's own `text` is deprecated
+const transformFields = ({ text, ...fields }: Record<string, unknown>): Record<string, unknown> =>
+	text === undefined ? fields : { ...fields, items: [{ text }] }
 
 const create: ApiEndpointSpec = {
 	id: 'shared-preconditions.create',
@@ -126,7 +149,8 @@ const create: ApiEndpointSpec = {
 	describe: help.create.describe,
 	bodyMode: 'json',
 	pathParams: [projectCodeParam],
-	fieldOptions: [titleField, textField],
+	fieldOptions: [titleField, textField, itemsField],
+	transformFields,
 	check: (argv) => {
 		return argv.body !== undefined || argv['body-file'] !== undefined || argv.title !== undefined
 			? true
@@ -150,12 +174,13 @@ const update: ApiEndpointSpec = {
 	describe: help.update.describe,
 	bodyMode: 'json',
 	pathParams: [projectCodeParam, intIdParam('id', help.id)],
-	fieldOptions: [titleField, textField],
+	fieldOptions: [titleField, textField, itemsField],
+	transformFields,
 	check: (argv) => {
-		const hasField = ['title', 'text'].some((f) => argv[f] !== undefined)
+		const hasField = ['title', 'text', 'items'].some((f) => argv[f] !== undefined)
 		return argv.body !== undefined || argv['body-file'] !== undefined || hasField
 			? true
-			: 'At least one field to update is required (--body, --body-file, --title, --text)'
+			: 'At least one field to update is required (--body, --body-file, --title, --text, --items)'
 	},
 	epilog: help.update.epilog,
 	examples: help.update.examples,

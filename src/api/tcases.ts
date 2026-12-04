@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
 	MAX_BULK_ITEMS,
 	PaginatedResponse,
+	PreconditionItemsSchema,
 	ResourceId,
 	httpUrlSchema,
 	linkSchema,
@@ -14,6 +15,7 @@ import {
 	validateRequest,
 	DailyStatsRequestSchema,
 	type DailyStatsRequest,
+	type PreconditionItem,
 } from './schemas'
 import { appendSearchParams, jsonResponse, withCustomFieldParams, withJson } from './utils'
 import type { Folder } from './folders'
@@ -63,7 +65,9 @@ export interface TCasePrecondition {
 	version: number
 	title?: string
 	type: string
+	/** @deprecated The text of all items joined. */
 	text: string
+	items: PreconditionItem[]
 	isLatest: boolean
 	createdAt: string
 	updatedAt: string
@@ -203,14 +207,21 @@ const rejectSharedFromGet =
 		}
 	}
 
+// Every field is passed on: the API uses the first one that is set, in this order.
 const preconditionSchema = z
 	.unknown()
 	.superRefine(rejectSharedFromGet('sharedPreconditionId'))
 	.pipe(
-		z.union([
-			z.object({ text: z.string() }),
-			z.object({ sharedPreconditionId: z.number().int().positive() }),
-		])
+		z
+			.object({
+				sharedPreconditionId: z.number().int().positive().optional(),
+				items: PreconditionItemsSchema.optional(),
+				text: z.string().optional(),
+			})
+			.refine(
+				(precondition) => Object.values(precondition).some((value) => value !== undefined),
+				'precondition requires sharedPreconditionId, items or text'
+			)
 	)
 
 const stepSchema = z

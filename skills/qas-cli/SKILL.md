@@ -246,7 +246,7 @@ qasphere api
 ├── shared-preconditions
 │   ├── list --project-code                                                       # List shared preconditions
 │   ├── get --project-code --id                                                   # Get shared precondition
-│   ├── create --project-code --title --text                                      # Create shared precondition
+│   ├── create --project-code --title                                             # Create shared precondition
 │   ├── update --project-code --id                                                # Update shared precondition
 │   └── delete --project-code --id                                                # Delete shared precondition
 ├── shared-steps

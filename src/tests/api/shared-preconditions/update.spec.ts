@@ -49,8 +49,14 @@ describe('mocked', () => {
 		)
 		expect(lastParams.projectCode).toBe(project.code)
 		expect(lastParams.id).toBe('1')
-		expect(lastRequest).toEqual({ text: '<p>Logged out</p>' })
+		expect(lastRequest).toEqual({ items: [{ text: '<p>Logged out</p>' }] })
 		expect(result).toEqual(updated)
+	})
+
+	test('updates the items', async ({ project }) => {
+		const items = [{ text: '<p>Logged out</p>' }, { text: '<p>Cart is empty</p>' }]
+		await runCommand('--project-code', project.code, '--id', '1', '--items', JSON.stringify(items))
+		expect(lastRequest).toEqual({ items })
 	})
 
 	testBodyInput(
