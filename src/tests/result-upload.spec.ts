@@ -1116,24 +1116,34 @@ describe('Attachments over the size limit', () => {
 		vi.restoreAllMocks()
 	})
 
-	// The API rejects such a file, which fails the upload with or without --force
-	test.each(['--attachments', '--attachments --force'])(
-		'Should fail with %s before anything is uploaded',
-		async (flags) => {
-			const numFileUploadCalls = countFileUploadApiCalls()
-			const numResultUploadCalls = countResultUploadApiCalls()
-			const getErrorOutput = captureErrorOutput()
+	test('Should fail before anything is uploaded', async () => {
+		const numFileUploadCalls = countFileUploadApiCalls()
+		const numResultUploadCalls = countResultUploadApiCalls()
+		const getErrorOutput = captureErrorOutput()
 
-			await expect(run(`junit-upload -r ${runURL} ${flags} ${reportPath}`)).rejects.toThrow()
+		await expect(run(`junit-upload -r ${runURL} --attachments ${reportPath}`)).rejects.toThrow()
 
-			const errorOutput = getErrorOutput()
-			expect(errorOutput).toContain('Attachment too large: "./large.bin"')
-			expect(errorOutput).toContain('exceeds the maximum allowed size of 50 MiB')
-			expect(errorOutput).not.toContain('small.txt')
-			expect(numFileUploadCalls()).toBe(0)
-			expect(numResultUploadCalls()).toBe(0)
-		}
-	)
+		const errorOutput = getErrorOutput()
+		expect(errorOutput).toContain('Attachment too large: "./large.bin"')
+		expect(errorOutput).toContain('exceeds the maximum allowed size of 50 MiB')
+		expect(errorOutput).not.toContain('small.txt')
+		expect(numFileUploadCalls()).toBe(0)
+		expect(numResultUploadCalls()).toBe(0)
+	})
+
+	test('Should skip the file and upload the rest when forced', async () => {
+		const numResultUploadCalls = countResultUploadApiCalls()
+		const totalFilesUploaded = countIndividualFileUploads()
+		const getErrorOutput = captureErrorOutput()
+
+		await run(`junit-upload -r ${runURL} --attachments --force ${reportPath}`)
+
+		const errorOutput = getErrorOutput()
+		expect(errorOutput).toContain('Attachment too large: "./large.bin"')
+		expect(errorOutput).toContain('exceeds the maximum allowed size of 50 MiB')
+		expect(totalFilesUploaded()).toBe(1) // small.txt
+		expect(numResultUploadCalls()).toBe(1) // 2 results total
+	})
 
 	test('Should not check the size when attachments are not uploaded', async () => {
 		const numFileUploadCalls = countFileUploadApiCalls()
