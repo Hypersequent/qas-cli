@@ -9,6 +9,7 @@ import type { AuthConfig } from '../credentials'
 import { Attachment, TestCaseResult } from './types'
 import { ResultUploadCommandArgs, UploadCommandType } from './ResultUploadCommandHandler'
 import { DuplicateTCaseMapping, TCaseWithResult, mapResolvedResultsToTCases } from './mapping'
+import { AttachmentTooLargeError } from './utils'
 
 const MAX_CONCURRENT_BATCH_UPLOADS = 3
 const MAX_BATCH_SIZE_BYTES = 100 * 1024 * 1024 // 100 MiB
@@ -203,15 +204,18 @@ ${chalk.yellow('To fix this issue, choose one of the following options:')}
 	private validateAndPrintMissingAttachments = (results: TCaseWithResult[]) => {
 		if (this.args.attachments) {
 			let hasAttachmentErrors = false
+			let hasTooLargeAttachments = false
 			results.forEach(({ result }) => {
 				result.attachments.forEach((attachment) => {
 					if (attachment.error) {
 						printError(attachment.error)
 						hasAttachmentErrors = true
+						hasTooLargeAttachments ||= attachment.error instanceof AttachmentTooLargeError
 					}
 				})
 			})
-			if (hasAttachmentErrors && !this.args.force) {
+			// The API rejects a file over the size limit, which fails the upload even with --force
+			if (hasTooLargeAttachments || (hasAttachmentErrors && !this.args.force)) {
 				process.exit(1)
 			}
 		}

@@ -1,6 +1,14 @@
 import { HttpResponse, http } from 'msw'
 import { setupServer } from 'msw/node'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	truncateSync,
+	unlinkSync,
+	writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, test, describe, afterEach, vi } from 'vitest'
@@ -8,9 +16,11 @@ import { run } from '../commands/main'
 import { PaginatedResponse } from '../api/schemas'
 import { CreateTCasesRequest, CreateTCasesResponse, TCase } from '../api/tcases'
 import { Folder } from '../api/folders'
+import { MAX_FILE_SIZE_BYTES } from '../api/file'
 import { CreateResultsRequest } from '../api/results'
 import { DEFAULT_FOLDER_TITLE } from '../utils/result-upload/ResultUploadCommandHandler'
 import { setMaxResultsInRequest } from '../utils/result-upload/ResultUploader'
+import { AttachmentTooLargeError, getAttachments } from '../utils/result-upload/utils'
 import { runTestCases } from './fixtures/testcases'
 import { countMockedApiCalls } from './utils'
 
@@ -1054,5 +1064,95 @@ describe('--run-url host mismatch', () => {
 			exit.mockRestore()
 			errSpy.mockRestore()
 		}
+	})
+})
+
+describe('Attachments over the size limit', () => {
+	let reportDir: string
+	let reportPath: string
+
+	// Sets the size in the file's metadata, without writing that much data
+	const writeFileOfSize = (name: string, size: number) => {
+		const filePath = join(reportDir, name)
+		writeFileSync(filePath, '')
+		truncateSync(filePath, size)
+	}
+
+	const captureErrorOutput = () => {
+		const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+		return () => spy.mock.calls.map((c) => c.join(' ')).join('\n')
+	}
+
+	beforeEach(() => {
+		reportDir = mkdtempSync(join(tmpdir(), 'qas-upload-test-'))
+		reportPath = join(reportDir, 'report.xml')
+		writeFileSync(
+			reportPath,
+			`<testsuites name="" tests="2" failures="0" skipped="0" errors="0" time="2">
+  <testsuite name="ui.cart.spec.ts" tests="2" failures="0" skipped="0" errors="0" time="2">
+    <testcase name="Test cart TEST-002" classname="ui.cart.spec.ts" time="1">
+      <system-out>
+<![CDATA[
+[[ATTACHMENT|./small.txt]]
+]]>
+</system-out>
+    </testcase>
+    <testcase name="Test checkout TEST-003" classname="ui.cart.spec.ts" time="1">
+      <system-out>
+<![CDATA[
+[[ATTACHMENT|./large.bin]]
+]]>
+</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>`
+		)
+		writeFileSync(join(reportDir, 'small.txt'), 'log')
+		writeFileOfSize('large.bin', MAX_FILE_SIZE_BYTES + 1)
+	})
+
+	afterEach(() => {
+		rmSync(reportDir, { recursive: true })
+		vi.restoreAllMocks()
+	})
+
+	// The API rejects such a file, which fails the upload with or without --force
+	test.each(['--attachments', '--attachments --force'])(
+		'Should fail with %s before anything is uploaded',
+		async (flags) => {
+			const numFileUploadCalls = countFileUploadApiCalls()
+			const numResultUploadCalls = countResultUploadApiCalls()
+			const getErrorOutput = captureErrorOutput()
+
+			await expect(run(`junit-upload -r ${runURL} ${flags} ${reportPath}`)).rejects.toThrow()
+
+			const errorOutput = getErrorOutput()
+			expect(errorOutput).toContain('Attachment too large: "./large.bin"')
+			expect(errorOutput).toContain('exceeds the maximum allowed size of 50 MiB')
+			expect(errorOutput).not.toContain('small.txt')
+			expect(numFileUploadCalls()).toBe(0)
+			expect(numResultUploadCalls()).toBe(0)
+		}
+	)
+
+	test('Should not check the size when attachments are not uploaded', async () => {
+		const numFileUploadCalls = countFileUploadApiCalls()
+		const numResultUploadCalls = countResultUploadApiCalls()
+
+		await run(`junit-upload -r ${runURL} ${reportPath}`)
+
+		expect(numFileUploadCalls()).toBe(0)
+		expect(numResultUploadCalls()).toBe(1) // 2 results total
+	})
+
+	test('Should read a file of exactly the limit and not one over it', async () => {
+		writeFileOfSize('exact.bin', MAX_FILE_SIZE_BYTES)
+
+		const [exact, large] = await getAttachments(['./exact.bin', './large.bin'], reportDir)
+
+		expect(exact.error).toBeNull()
+		expect(exact.buffer?.byteLength).toBe(MAX_FILE_SIZE_BYTES)
+		expect(large.error).toBeInstanceOf(AttachmentTooLargeError)
+		expect(large.buffer).toBeNull()
 	})
 })
