@@ -87,7 +87,7 @@ const help = {
 	'step-ids':
 		'Comma-separated shared step IDs: test cases that use one of them (see shared-steps list).',
 	'author-ids':
-		'Comma-separated IDs of the users who created the test cases to filter by (see projects users list).',
+		"Comma-separated IDs of the users who created the test cases to filter by. projects users list gives the IDs of users with access to the project; users list gives every user's, and needs the owner or admin role.",
 	'tcase-created-after':
 		'Test cases created at or after this time (RFC 3339, e.g., "2026-01-01T00:00:00Z").',
 	'tcase-created-before':
