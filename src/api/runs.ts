@@ -281,6 +281,28 @@ export const ListRunLogsRequestSchema = z.object(paginationParams)
 
 export type ListRunLogsRequest = z.infer<typeof ListRunLogsRequestSchema>
 
+export const MAX_TIME_TRACKER_DURATION = 359_999_000
+export const SetTimeTrackerRequestSchema = z.object({
+	duration: z
+		.number()
+		.int('duration must be an integer')
+		.min(0, 'duration must be at least 0')
+		.max(MAX_TIME_TRACKER_DURATION, `duration must be at most ${MAX_TIME_TRACKER_DURATION}`),
+})
+export type SetTimeTrackerRequest = z.infer<typeof SetTimeTrackerRequestSchema>
+export const ListRunningTimeTrackersRequestSchema = z.object(paginationParams)
+export type ListRunningTimeTrackersRequest = z.infer<typeof ListRunningTimeTrackersRequestSchema>
+
+export interface TimeTracker {
+	id: string
+	runId: number
+	tcaseId: string
+	running: boolean
+	duration: number
+	createdAt: string
+	updatedAt: string
+}
+
 export interface RunLog {
 	id: string
 	runId: number
@@ -489,6 +511,53 @@ export const createRunApi = (fetcher: typeof fetch) => {
 					validated
 				)
 			).then((r) => jsonResponse<PaginatedResponse<RunLog>>(r))
+		},
+
+		listRunningTimeTrackers: async (
+			projectCode: ResourceId,
+			runId: ResourceId,
+			params?: ListRunningTimeTrackersRequest
+		) => {
+			const validated = params ? validateRequest(params, ListRunningTimeTrackersRequestSchema) : {}
+			return fetcher(
+				appendSearchParams(
+					`/api/public/v0/project/${projectCode}/run/${runId}/time-tracking/active/paginated`,
+					validated
+				)
+			).then((r) => jsonResponse<PaginatedResponse<TimeTracker>>(r))
+		},
+
+		getTimeTracker: (projectCode: ResourceId, runId: ResourceId, tcaseId: ResourceId) =>
+			fetcher(
+				`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${encodeURIComponent(tcaseId)}/time-tracking`
+			).then((r) => jsonResponse<TimeTracker>(r)),
+
+		startTimeTracker: (projectCode: ResourceId, runId: ResourceId, tcaseId: ResourceId) =>
+			fetcher(
+				`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${encodeURIComponent(tcaseId)}/time-tracking/play`,
+				{ method: 'POST' }
+			).then((r) => jsonResponse<TimeTracker>(r)),
+
+		pauseTimeTracker: (projectCode: ResourceId, runId: ResourceId, tcaseId: ResourceId) =>
+			fetcher(
+				`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${encodeURIComponent(tcaseId)}/time-tracking/pause`,
+				{ method: 'POST' }
+			).then((r) => jsonResponse<TimeTracker>(r)),
+
+		setTimeTracker: async (
+			projectCode: ResourceId,
+			runId: ResourceId,
+			tcaseId: ResourceId,
+			req: SetTimeTrackerRequest
+		) => {
+			const validated = validateRequest(req, SetTimeTrackerRequestSchema)
+			return fetcher(
+				`/api/public/v0/project/${projectCode}/run/${runId}/tcase/${encodeURIComponent(tcaseId)}/time-tracking`,
+				{
+					method: 'POST',
+					body: JSON.stringify(validated),
+				}
+			).then((r) => jsonResponse<TimeTracker>(r))
 		},
 	}
 }

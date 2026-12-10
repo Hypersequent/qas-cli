@@ -9,6 +9,9 @@ import {
 	PreviewRunTCasesRequestSchema,
 	UpdateRunRequestSchema,
 	type ListAssignedRunsRequest,
+	SetTimeTrackerRequestSchema,
+	type SetTimeTrackerRequest,
+	type ListRunningTimeTrackersRequest,
 	type ListRunLogsRequest,
 	type ListRunsRequest,
 	type ListRunTCasesRequest,
@@ -43,6 +46,60 @@ const UpdateRunShape = UpdateRunRequestSchema.shape
 const PreviewShape = PreviewRunTCasesRequestSchema.shape
 
 const help = {
+	duration: 'Tracked time in whole milliseconds (0 to 359999000).',
+	listRunningTimeTrackers: {
+		describe: 'List the running time trackers in a run.',
+		epilog: apiDocsEpilog('run', 'list-running-time-trackers'),
+		examples: [
+			{
+				usage: '$0 api runs time-trackers list-running --project-code PRJ --run-id 1',
+				description: 'List the running time trackers in a run.',
+			},
+		],
+	},
+	getTimeTracker: {
+		describe: 'Get the time tracker for a test case in a run.',
+		epilog: apiDocsEpilog('run', 'get-time-tracker'),
+		examples: [
+			{
+				usage: '$0 api runs time-trackers get --project-code PRJ --run-id 1 --tcase-id PRJ-123',
+				description: 'Get the time tracker for a test case in a run.',
+			},
+		],
+	},
+	startTimeTracker: {
+		describe: 'Start or resume the time tracker for a test case in a run.',
+		epilog: apiDocsEpilog('run', 'start-time-tracker'),
+		examples: [
+			{
+				usage: '$0 api runs time-trackers start --project-code PRJ --run-id 1 --tcase-id PRJ-123',
+				description: 'Start or resume the time tracker for a test case in a run.',
+			},
+		],
+	},
+	pauseTimeTracker: {
+		describe: 'Pause the time tracker for a test case in a run.',
+		epilog: apiDocsEpilog('run', 'pause-time-tracker'),
+		examples: [
+			{
+				usage: '$0 api runs time-trackers pause --project-code PRJ --run-id 1 --tcase-id PRJ-123',
+				description: 'Pause the time tracker for a test case in a run.',
+			},
+		],
+	},
+	setTimeTracker: {
+		describe: 'Replace the tracked time for a test case in a run and leave its timer paused.',
+		epilog: apiDocsEpilog('run', 'set-time-tracker'),
+		examples: [
+			{
+				usage:
+					'$0 api runs time-trackers set --project-code PRJ --run-id 1 --tcase-id PRJ-123 --duration 60000',
+				description:
+					'Replace the tracked time for a test case in a run and leave its timer paused.',
+			},
+		],
+	},
+
 	...commonHelp,
 	'run-id': 'Test run ID.',
 	'tcase-id': 'Test case ID, sequence number or legacy ID.',
@@ -1008,6 +1065,115 @@ const logsCreate: ApiEndpointSpec = {
 	},
 }
 
+const listRunningTimeTrackers: ApiEndpointSpec = {
+	id: 'runs.time-trackers.list-running',
+	commandPath: ['runs', 'time-trackers', 'list-running'],
+	describe: help.listRunningTimeTrackers.describe,
+	bodyMode: 'none',
+	pathParams: [projectCodeParam, runIdParam],
+	queryOptions: paginationOptions(
+		['started_at', 'created_at'],
+		'Field to sort running trackers by.'
+	),
+	epilog: help.listRunningTimeTrackers.epilog,
+	examples: help.listRunningTimeTrackers.examples,
+	execute: async (api, { pathParams, query }) => {
+		printJson(
+			await api.runs.listRunningTimeTrackers(
+				pathParams['project-code'],
+				pathParams['run-id'],
+				query as ListRunningTimeTrackersRequest
+			)
+		)
+	},
+}
+
+const getTimeTracker: ApiEndpointSpec = {
+	id: 'runs.time-trackers.get',
+	commandPath: ['runs', 'time-trackers', 'get'],
+	describe: help.getTimeTracker.describe,
+	bodyMode: 'none',
+	pathParams: [projectCodeParam, runIdParam, runTCaseIdParam],
+	epilog: help.getTimeTracker.epilog,
+	examples: help.getTimeTracker.examples,
+	execute: async (api, { pathParams }) => {
+		printJson(
+			await api.runs.getTimeTracker(
+				pathParams['project-code'],
+				pathParams['run-id'],
+				pathParams['tcase-id']
+			)
+		)
+	},
+}
+
+const startTimeTracker: ApiEndpointSpec = {
+	id: 'runs.time-trackers.start',
+	commandPath: ['runs', 'time-trackers', 'start'],
+	describe: help.startTimeTracker.describe,
+	bodyMode: 'none',
+	pathParams: [projectCodeParam, runIdParam, runTCaseIdParam],
+	epilog: help.startTimeTracker.epilog,
+	examples: help.startTimeTracker.examples,
+	execute: async (api, { pathParams }) => {
+		printJson(
+			await api.runs.startTimeTracker(
+				pathParams['project-code'],
+				pathParams['run-id'],
+				pathParams['tcase-id']
+			)
+		)
+	},
+}
+
+const pauseTimeTracker: ApiEndpointSpec = {
+	id: 'runs.time-trackers.pause',
+	commandPath: ['runs', 'time-trackers', 'pause'],
+	describe: help.pauseTimeTracker.describe,
+	bodyMode: 'none',
+	pathParams: [projectCodeParam, runIdParam, runTCaseIdParam],
+	epilog: help.pauseTimeTracker.epilog,
+	examples: help.pauseTimeTracker.examples,
+	execute: async (api, { pathParams }) => {
+		printJson(
+			await api.runs.pauseTimeTracker(
+				pathParams['project-code'],
+				pathParams['run-id'],
+				pathParams['tcase-id']
+			)
+		)
+	},
+}
+
+const setTimeTracker: ApiEndpointSpec = {
+	id: 'runs.time-trackers.set',
+	commandPath: ['runs', 'time-trackers', 'set'],
+	describe: help.setTimeTracker.describe,
+	fieldOptions: [
+		{
+			name: 'duration',
+			type: 'number',
+			describe: help.duration,
+			schema: SetTimeTrackerRequestSchema.shape.duration,
+		},
+	],
+	check: requireFieldsOrBody('duration'),
+	bodyMode: 'json',
+	pathParams: [projectCodeParam, runIdParam, runTCaseIdParam],
+	epilog: help.setTimeTracker.epilog,
+	examples: help.setTimeTracker.examples,
+	execute: async (api, { pathParams, body }) => {
+		printJson(
+			await api.runs.setTimeTracker(
+				pathParams['project-code'],
+				pathParams['run-id'],
+				pathParams['tcase-id'],
+				body as SetTimeTrackerRequest
+			)
+		)
+	},
+}
+
 export const runSpecs: ApiEndpointSpec[] = [
 	list,
 	listAssigned,
@@ -1031,4 +1197,9 @@ export const runSpecs: ApiEndpointSpec[] = [
 	tcasesUpdateVersion,
 	logsList,
 	logsCreate,
+	listRunningTimeTrackers,
+	getTimeTracker,
+	startTimeTracker,
+	pauseTimeTracker,
+	setTimeTracker,
 ]

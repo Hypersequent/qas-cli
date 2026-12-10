@@ -73,10 +73,11 @@ async function deleteTestProject(baseURL: string, code: string): Promise<void> {
 	if (QAS_DEV_AUTH) {
 		cookies.push(`_devauth=${QAS_DEV_AUTH}`)
 	}
-	await fetch(`${baseURL}/api/project/${code}`, {
+	const response = await fetch(`${baseURL}/api/project/${code}`, {
 		method: 'DELETE',
-		headers: { Cookie: cookies.join('; ') },
+		headers: { Cookie: cookies.join('; '), Origin: new URL(baseURL).origin },
 	})
+	if (!response.ok) throw new Error(`Deleting test project ${code} failed: ${response.status}`)
 }
 
 function mockConsoleLog() {
