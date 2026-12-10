@@ -107,8 +107,21 @@ describe('mocked', () => {
 			'User is logged in'
 		)
 		expect(lastRequest).toEqual({
-			precondition: { text: 'User is logged in' },
+			precondition: { items: [{ text: 'User is logged in' }] },
 		})
+	})
+
+	test('updates with --precondition-items', async ({ project }) => {
+		const items = [{ text: 'User is logged in' }, { text: 'Cart is empty' }]
+		await runCommand(
+			'--project-code',
+			project.code,
+			'--tcase-id',
+			'tc1',
+			'--precondition-items',
+			JSON.stringify(items)
+		)
+		expect(lastRequest).toEqual({ precondition: { items } })
 	})
 
 	test('updates with --precondition-id', async ({ project }) => {
