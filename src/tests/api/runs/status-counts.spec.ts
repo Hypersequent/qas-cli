@@ -65,6 +65,8 @@ describe('mocked', () => {
 			'automated_failing,has_manual',
 			'--automation-results-filter-op',
 			'or',
+			'--assignee-ids',
+			'12,7',
 			'--cf-automation',
 			'Automated'
 		)
@@ -79,6 +81,7 @@ describe('mocked', () => {
 			'has_manual',
 		])
 		expect(lastSearchParams!.get('automationResultsFilterOp')).toBe('or')
+		expect(lastSearchParams!.getAll('assigneeIds')).toEqual(['12', '7'])
 		expect(lastSearchParams!.getAll('cf_automation')).toEqual(['Automated'])
 	})
 })

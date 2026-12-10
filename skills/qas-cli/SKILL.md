@@ -236,7 +236,8 @@ qasphere api
 │   ├── test-cases
 │   │   ├── list --project-code --run-id                                          # List test cases in run
 │   │   ├── get --project-code --run-id --tcase-id                                # Get test case in run
-│   │   └── update-version --project-code --run-id --tcase-id                     # Move to the latest test case version
+│   │   ├── update-version --project-code --run-id --tcase-id                     # Move to the latest test case version
+│   │   └── assign --project-code --run-id --tcase-ids --assignee-id              # Assign or unassign test cases in run
 │   └── logs
 │       ├── list --project-code --run-id                                          # List run logs
 │       └── create --project-code --run-id --comment                              # Append a run-level log message (e.g. CI/CD or automation framework output) to a test run.

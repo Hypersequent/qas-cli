@@ -8,6 +8,7 @@ import {
 	MoveRunsRequestSchema,
 	PreviewRunTCasesRequestSchema,
 	UpdateRunRequestSchema,
+	UpdateRunTCaseItemSchema,
 	type ListAssignedRunsRequest,
 	type ListRunLogsRequest,
 	type ListRunsRequest,
@@ -18,6 +19,7 @@ import {
 	type RunTCaseFilters,
 	type UpdateRunRequest,
 	type UpdateRunTCaseVersionRequest,
+	type UpdateRunTCasesRequest,
 	CreateRunLogRequest,
 } from '../../../api/runs'
 import { filterOpEnum, limitParam, offsetParam } from '../../../api/schemas'
@@ -25,6 +27,7 @@ import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
 import {
 	commonHelp,
 	customFieldFilterHelp,
+	idListSchema,
 	intListSchema,
 	paginationOptions,
 	projectCodeParam,
@@ -79,6 +82,17 @@ const help = {
 		'Comma-separated automated result filters: automated_passing (the latest automated result passed), automated_failing, has_automated or has_manual.',
 	'automation-results-filter-op':
 		'How several --automation-results combine: or (the default), and or not.',
+	'assignee-ids':
+		'Comma-separated user IDs of the assignees to filter by (e.g., "12,0"); 0 matches unassigned test cases.',
+	'include-tcase-assignments':
+		'Also list the open runs holding test cases assigned to you, each with myStatusCounts: those test cases counted by status.',
+	'plan-id':
+		"Test plan to clone the run into, as its last run. The clone takes the plan's milestone, description and issue link, so --milestone-id, --description and --integration-issue-id can't be passed with it.",
+	'keep-tcase-assignees':
+		'Whether test cases keep their assignees from the source run, except users who can no longer be assigned (defaults to false).',
+	'tcase-ids':
+		'Comma-separated test cases: IDs, sequence numbers or legacy IDs (e.g., "12,13"), at most 1000.',
+	'assignee-id': 'User to assign the test cases to (see projects users list); 0 unassigns them.',
 	'update-type':
 		'New run type: static, static_struct or live. Switching to or from live also needs --query-plans.',
 	'update-description': 'Description of the test run (supports HTML).',
@@ -228,10 +242,14 @@ const help = {
 	},
 	listAssigned: {
 		describe:
-			'List the open runs assigned to you, across every project you can access, leaving out archived projects.',
+			'List the open runs assigned to you, across every project you can access, leaving out archived projects. With --include-tcase-assignments, also the open runs holding test cases assigned to you, each with myStatusCounts.',
 		epilog: apiDocsEpilog('run', 'list-runs-assigned-to-me'),
 		examples: [
 			{ usage: '$0 api runs list-assigned', description: 'List the open runs assigned to you' },
+			{
+				usage: '$0 api runs list-assigned --include-tcase-assignments',
+				description: 'Also list the open runs holding test cases assigned to you',
+			},
 		],
 	},
 	logsList: {
@@ -252,6 +270,23 @@ const help = {
 				usage:
 					'$0 api runs test-cases update-version --project-code PRJ --run-id 1 --tcase-id 12 --update-to-latest-version',
 				description: 'Move a run test case to the latest version',
+			},
+		],
+	},
+	tcasesAssign: {
+		describe:
+			"Assign test cases of a run to a user, or unassign them. All or nothing: when one test case can't be assigned, none is. The run's own assignee doesn't change.",
+		epilog: apiDocsEpilog('run', 'update-run-test-cases'),
+		examples: [
+			{
+				usage:
+					'$0 api runs test-cases assign --project-code PRJ --run-id 1 --tcase-ids 12,13 --assignee-id 5',
+				description: 'Assign two run test cases to user 5',
+			},
+			{
+				usage:
+					'$0 api runs test-cases assign --project-code PRJ --run-id 1 --tcase-ids 12 --assignee-id 0',
+				description: 'Unassign a run test case',
 			},
 		],
 	},
@@ -287,12 +322,17 @@ const help = {
 	},
 	clone: {
 		describe:
-			"Clone an existing test run: its type and test case selection. Other fields come only from the request, so the source run's milestone, configuration and assignee are not copied.",
+			"Clone an existing test run: its type and test case selection. Other fields come only from the request, so the source run's milestone, configuration and assignee are not copied. With --plan-id, the clone goes into that test plan as its last run, holding the test cases the source run has now, and takes the plan's milestone, description and issue link, so those can't be passed with it.",
 		epilog: apiDocsEpilog('run', 'clone-existing-run'),
 		examples: [
 			{
 				usage: '$0 api runs clone --project-code PRJ --run-id 1 --title "Clone of Run 1"',
 				description: 'Clone a run with individual fields',
+			},
+			{
+				usage:
+					'$0 api runs clone --project-code PRJ --run-id 1 --title "Firefox" --plan-id 3 --keep-tcase-assignees',
+				description: 'Clone a run into test plan 3, keeping its test case assignees',
 			},
 			{
 				usage:
@@ -389,6 +429,7 @@ const runTCaseFilterOptions: ApiQueryOptionSpec[] = [
 		describe: help['automation-results-filter-op'],
 		choices: filterOpEnum.options,
 	},
+	{ name: 'assignee-ids', type: 'string', describe: help['assignee-ids'] },
 ]
 
 const transformRunTCaseFilters = (query: Record<string, unknown>) => ({
@@ -397,6 +438,7 @@ const transformRunTCaseFilters = (query: Record<string, unknown>) => ({
 	priorities: splitList(query.priorities),
 	status: splitList(query.status),
 	automationResults: splitList(query['automation-results']),
+	assigneeIds: splitIntList(query['assignee-ids']),
 })
 
 const updateFieldNames = [
@@ -469,10 +511,19 @@ const listAssigned: ApiEndpointSpec = {
 	describe: help.listAssigned.describe,
 	bodyMode: 'none',
 	pathParams: [],
-	queryOptions: paginationOptions(
-		['title', 'created_at', 'last_activity_at'],
-		help['assigned-sort-field']
-	),
+	queryOptions: [
+		{
+			name: 'include-tcase-assignments',
+			type: 'boolean',
+			describe: help['include-tcase-assignments'],
+		},
+		...paginationOptions(['title', 'created_at', 'last_activity_at'], help['assigned-sort-field']),
+	],
+	// kebab-to-camel would give includeTcaseAssignments.
+	transformQuery: ({ 'include-tcase-assignments': includeTCaseAssignments, ...query }) => ({
+		...kebabToCamelCaseKeys(query),
+		includeTCaseAssignments,
+	}),
 	epilog: help.listAssigned.epilog,
 	examples: help.listAssigned.examples,
 	execute: async (api, { query }) => {
@@ -693,6 +744,12 @@ const clone: ApiEndpointSpec = {
 			schema: CloneRunRequestSchema.shape.title,
 		},
 		{
+			name: 'plan-id',
+			type: 'number',
+			describe: help['plan-id'],
+			schema: CloneRunRequestSchema.shape.planId.unwrap().unwrap(),
+		},
+		{
 			name: 'description',
 			type: 'string',
 			describe: 'Optional description for the cloned run (supports HTML).',
@@ -722,12 +779,18 @@ const clone: ApiEndpointSpec = {
 			describe: help['integration-issue-id'],
 			schema: CloneRunRequestSchema.shape.integrationIssueId.unwrap(),
 		},
+		{ name: 'keep-tcase-assignees', type: 'boolean', describe: help['keep-tcase-assignees'] },
 		{
 			name: 'is-automated',
 			type: 'boolean',
 			describe: `${help['is-automated']} Not copied from the source run.`,
 		},
 	],
+	// kebab-to-camel would give keepTcaseAssignees.
+	transformFields: ({ 'keep-tcase-assignees': keepTCaseAssignees, ...fields }) => ({
+		...kebabToCamelCaseKeys(fields),
+		keepTCaseAssignees,
+	}),
 
 	check: (argv) => {
 		return argv.body !== undefined ||
@@ -956,6 +1019,50 @@ const tcasesUpdateVersion: ApiEndpointSpec = {
 	},
 }
 
+// The fields build every item of the request, so with --body they replace its test cases together.
+const requireTCaseIdsWithAssignee = (argv: Record<string, unknown>): true | string => {
+	const required = requireFieldsOrBody('tcase-ids', 'assignee-id')(argv)
+	if (required !== true) return required
+	return (argv['tcase-ids'] === undefined) === (argv['assignee-id'] === undefined)
+		? true
+		: '--tcase-ids and --assignee-id must be passed together'
+}
+
+const tcasesAssign: ApiEndpointSpec = {
+	id: 'runs.tcases.assign',
+	commandPath: ['runs', 'test-cases', 'assign'],
+	describe: help.tcasesAssign.describe,
+	bodyMode: 'json',
+	pathParams: [projectCodeParam, runIdParam],
+	fieldOptions: [
+		{ name: 'tcase-ids', type: 'string', describe: help['tcase-ids'], schema: idListSchema },
+		{
+			name: 'assignee-id',
+			type: 'number',
+			describe: help['assignee-id'],
+			schema: UpdateRunTCaseItemSchema.shape.assigneeId.unwrap(),
+		},
+	],
+	transformFields: (fields) => {
+		const tcaseIds = splitList(fields['tcase-ids']) as string[] | undefined
+		return {
+			tcases: tcaseIds?.map((tcaseId) => ({ tcaseId, assigneeId: fields['assignee-id'] })),
+		}
+	},
+	check: requireTCaseIdsWithAssignee,
+	epilog: help.tcasesAssign.epilog,
+	examples: help.tcasesAssign.examples,
+	execute: async (api, { pathParams, body }) => {
+		printJson(
+			await api.runs.updateTCases(
+				pathParams['project-code'],
+				pathParams['run-id'],
+				body as UpdateRunTCasesRequest
+			)
+		)
+	},
+}
+
 const logsList: ApiEndpointSpec = {
 	id: 'runs.logs.list',
 	commandPath: ['runs', 'logs', 'list'],
@@ -1029,6 +1136,7 @@ export const runSpecs: ApiEndpointSpec[] = [
 	tcasesList,
 	tcasesGet,
 	tcasesUpdateVersion,
+	tcasesAssign,
 	logsList,
 	logsCreate,
 ]
