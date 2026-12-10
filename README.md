@@ -301,9 +301,15 @@ qasphere api
 │   │   ├── list --project-code --run-id                                          # List test cases in run
 │   │   ├── get --project-code --run-id --tcase-id                                # Get test case in run
 │   │   └── update-version --project-code --run-id --tcase-id                     # Move to the latest test case version
-│   └── logs
-│       ├── list --project-code --run-id                                          # List run logs
-│       └── create --project-code --run-id --comment                              # Create run log
+│   ├── logs
+│   │   ├── list --project-code --run-id                                          # List run logs
+│   │   └── create --project-code --run-id --comment                              # Create run log
+│   └── time-trackers
+│       ├── list-running --project-code --run-id                                  # List running time trackers
+│       ├── get --project-code --run-id --tcase-id                                # Get tracked time
+│       ├── start --project-code --run-id --tcase-id                              # Start or resume the timer
+│       ├── pause --project-code --run-id --tcase-id                              # Pause the timer
+│       └── set --project-code --run-id --tcase-id --duration                     # Replace tracked time and pause the timer
 ├── settings
 │   ├── list-statuses                                                             # List result statuses
 │   └── update-statuses --statuses                                                # Update custom statuses
