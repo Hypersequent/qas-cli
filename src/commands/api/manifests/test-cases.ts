@@ -57,14 +57,14 @@ const help = {
 	'custom-fields':
 		'JSON object mapping custom field system names to values. "isDefault": true sets the field\'s default value instead.\nExample: \'{"field1": {"value": "some value"}}\'',
 	'parameter-values':
-		'JSON array of parameter value sets.\nExample: \'[{"values": {"browser": "Chrome"}}]\'',
+		'JSON array of parameter value sets. Template test cases only.\nExample: \'[{"values": {"browser": "Chrome"}}]\'',
 	pos: 'Position in the folder, 0-based.',
 	requirements:
 		'JSON array of requirements, each with "text" and "url". On update it replaces the current list.\nExample: \'[{"text": "REQ-1", "url": "https://example.com/req/1"}]\'',
 	links:
 		'JSON array of links, each with "text" and "url". On update it replaces the current list.\nExample: \'[{"text": "Spec", "url": "https://example.com/spec"}]\'',
 	files:
-		'JSON array of files to attach, each with "id" and "stableUrl" from `files upload` plus "fileName", "mimeType" and "size". On update it replaces the current list.\nExample: \'[{"id": "1CfK...", "stableUrl": "/api/file/1CfK...", "fileName": "log.txt", "mimeType": "text/plain", "size": 120}]\'',
+		'JSON array of files to attach, each as `files upload` prints it, with "id", "fileName", "mimeType", "size" and "stableUrl". On update it replaces the current list.\nExample: \'[{"id": "1CfK...", "stableUrl": "/api/file/1CfK...", "fileName": "log.txt", "mimeType": "text/plain", "size": 120}]\'',
 	'title-suffix-params':
 		'Comma-separated template parameters whose values are appended to the titles of its filled test cases (e.g., "browser,device"). Template test cases only.',
 	folders: 'Comma-separated folder IDs to filter by (e.g., "1,2,3").',
@@ -712,7 +712,7 @@ const tcaseUpdate: ApiEndpointSpec = {
 			name: 'parameter-values',
 			type: 'string',
 			describe:
-				'JSON array of parameter value sets, replacing the current ones. Include "tcaseId" (ID, sequence number or legacy ID) to keep and update a filled test case; filled test cases left out are deleted, not to the trash.\nExample: \'[{"tcaseId": "12", "values": {"browser": "Chrome"}}, {"values": {"browser": "Firefox"}}]\'',
+				'JSON array of parameter value sets, replacing the current ones. Template test cases only. Include "tcaseId" (ID, sequence number or legacy ID) to keep and update a filled test case; filled test cases left out are deleted, not to the trash.\nExample: \'[{"tcaseId": "12", "values": {"browser": "Chrome"}}, {"values": {"browser": "Firefox"}}]\'',
 			schema: z.array(parameterValueWithIdSchema),
 			jsonParse: true,
 		},
