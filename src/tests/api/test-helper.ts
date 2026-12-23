@@ -65,14 +65,17 @@ function generateProjectCode(): string {
 async function createTestProject(baseURL: string, token: string): Promise<TestProject> {
 	const api = createApi(baseURL, token)
 	// Another test or an old project can already own this five-character code.
-	for (let attempt = 1; ; attempt++) {
+	const attempted = new Set<string>()
+	for (;;) {
 		const code = generateProjectCode()
+		if (attempted.has(code)) continue
+		attempted.add(code)
 		try {
 			const created = await api.projects.create({ code, title: `[CLI] Test ${code}` })
 			return { code, id: created.id }
 		} catch (error) {
 			if (
-				attempt >= 3 ||
+				attempted.size >= 3 ||
 				!(error instanceof Error) ||
 				error.message !== 'a project with the same title or code already exists'
 			) {
@@ -377,13 +380,16 @@ export function testBodyInput(
 export async function withLiveProject(
 	{ baseURL, token }: { baseURL: string; token: string },
 	sessionToken: string | null,
-	use: (project: TestProject) => Promise<void>
+	use: (project: TestProject) => Promise<void>,
+	signal: AbortSignal
 ): Promise<void> {
 	if (!sessionToken) {
 		throw new Error('No session token provided — check globalSetup login')
 	}
 	const project = await createTestProject(baseURL, token)
 	try {
+		// Setup can finish after Vitest has already timed out the test.
+		signal.throwIfAborted()
 		await use(project)
 	} finally {
 		await deleteTestProject(baseURL, project.code, sessionToken)
@@ -391,12 +397,11 @@ export async function withLiveProject(
 }
 
 export const test = baseTest.extend<{ project: TestProject }>({
-	// eslint-disable-next-line no-empty-pattern, @typescript-eslint/no-empty-object-type
-	project: async ({}: {}, use) => {
+	project: async ({ signal }, use) => {
 		if (!isRealApi) {
 			await use({ code: 'PRJ', id: 'mock-id' })
 			return
 		}
-		await withLiveProject(configureEnv(), inject('sessionToken'), use)
+		await withLiveProject(configureEnv(), inject('sessionToken'), use, signal)
 	},
 })
