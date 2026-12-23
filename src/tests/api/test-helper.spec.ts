@@ -46,6 +46,22 @@ describe('live project fixture', () => {
 		expect(deleted).toEqual([{ code: codes[1], auth: 'Bearer session' }])
 	})
 
+	test('deletes the project after the test passes', async () => {
+		const events: string[] = []
+		server.use(
+			http.post(createURL, () => HttpResponse.json({ id: 'created' })),
+			http.delete(deleteURL, () => {
+				events.push('delete')
+				return new HttpResponse(null, { status: 204 })
+			})
+		)
+		const use = async () => {
+			events.push('use')
+		}
+		await withLiveProject(env, 'session', use, signal)
+		expect(events).toEqual(['use', 'delete'])
+	})
+
 	test.each([
 		[duplicate, 409, 3],
 		['permission denied', 403, 1],
