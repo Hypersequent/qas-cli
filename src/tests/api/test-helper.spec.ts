@@ -1,0 +1,65 @@
+import { http, HttpResponse } from 'msw'
+import { describe, expect, test, vi } from 'vitest'
+import { useMockServer, withLiveProject } from './test-helper'
+
+const env = { baseURL: 'https://test.example', token: 'api-token' }
+const createURL = `${env.baseURL}/api/public/v0/project`
+const deleteURL = `${env.baseURL}/api/project/:code`
+const duplicate = 'a project with the same title or code already exists'
+
+describe('live project fixture', () => {
+	const server = useMockServer()
+
+	test('retries a collision and cleans up only the created project when the test throws', async () => {
+		const codes: string[] = []
+		const deleted: unknown[] = []
+		server.use(
+			http.post(createURL, async ({ request }) => {
+				const { code } = (await request.json()) as { code: string }
+				codes.push(code)
+				return codes.length === 1
+					? HttpResponse.json({ message: duplicate }, { status: 409 })
+					: HttpResponse.json({ id: 'created' })
+			}),
+			http.delete(deleteURL, ({ request, params }) => {
+				deleted.push({ code: params.code, auth: request.headers.get('authorization') })
+				return new HttpResponse(null, { status: 204 })
+			})
+		)
+
+		const use = vi.fn(async () => {
+			throw new Error('test failed')
+		})
+		await expect(withLiveProject(env, 'session', use)).rejects.toThrow('test failed')
+		expect(codes).toHaveLength(2)
+		expect(use).toHaveBeenCalledWith({ code: codes[1], id: 'created' })
+		expect(deleted).toEqual([{ code: codes[1], auth: 'Bearer session' }])
+	})
+
+	test.each([
+		[duplicate, 409, 3],
+		['permission denied', 403, 1],
+	] as const)('limits attempts for %s', async (message, status, attempts) => {
+		const create = vi.fn(() => HttpResponse.json({ message }, { status }))
+		server.use(http.post(createURL, create))
+		await expect(withLiveProject(env, 'session', vi.fn())).rejects.toThrow(message)
+		expect(create).toHaveBeenCalledTimes(attempts)
+	})
+
+	test('reports failed cleanup', async () => {
+		server.use(
+			http.post(createURL, () => HttpResponse.json({ id: 'created' })),
+			http.delete(deleteURL, () => new HttpResponse('Forbidden', { status: 403 }))
+		)
+		await expect(withLiveProject(env, 'session', vi.fn())).rejects.toThrow(
+			/Failed to delete test project .*: 403 Forbidden/
+		)
+	})
+
+	test('requires cleanup credentials before creating a project', async () => {
+		const create = vi.fn(() => HttpResponse.json({ id: 'created' }))
+		server.use(http.post(createURL, create))
+		await expect(withLiveProject(env, null, vi.fn())).rejects.toThrow('No session token')
+		expect(create).not.toHaveBeenCalled()
+	})
+})
