@@ -1,7 +1,12 @@
 import { jsonResponse } from './utils'
 
+// What the upload endpoints return for a file: every field of a test case's `files` item.
 export interface RemoteFile {
 	id: string
+	fileName: string
+	mimeType: string
+	size: number
+	stableUrl: string
 	url: string
 }
 
@@ -25,9 +30,7 @@ export const createFileApi = (fetcher: typeof fetch) => {
 			body: form,
 		})
 
-		const { files: uploaded } = await jsonResponse<{
-			files: Array<{ id: string; url: string }>
-		}>(res)
+		const { files: uploaded } = await jsonResponse<{ files: RemoteFile[] }>(res)
 		return uploaded
 	}
 
