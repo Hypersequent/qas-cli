@@ -27,15 +27,15 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Check if the PR changes this workflow
+      - name: Check if this workflow differs from main
         id: workflow-file
         run: |
-          changed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate \
-            --jq '.[].filename | select(. == ".github/workflows/claude-review.yml")')
-          echo "changed=${changed:+true}" >> "$GITHUB_OUTPUT"
+          file=.github/workflows/claude-review.yml
+          gh api "repos/$GITHUB_REPOSITORY/contents/$file" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/main.yml"
+          cmp -s "$RUNNER_TEMP/main.yml" "$file" || echo "differs=true" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
 
       - name: Claude Code Review
         id: claude-review
@@ -44,9 +44,10 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The Claude app gives a token only while this file is the same as on main. Without one the
-          # action skips the PR, so a PR that changes this file uses GitHub's own token.
-          github_token: ${{ steps.workflow-file.outputs.changed && github.token || '' }}
+          # The Claude app gives a token only while this file is the same as on main, and without one
+          # the action skips the PR. GitHub's own token covers a PR that changes this file, and one
+          # stacked on a branch that has another version of it.
+          github_token: ${{ steps.workflow-file.outputs.differs && github.token || '' }}
 
           # A live progress comment, deleted by the last step
           track_progress: true
@@ -59,7 +60,7 @@ jobs:
 
             Read and execute the code review instructions in `.claude/commands/review-pr.md`.
             Use the context above for all API calls.
-            ${{ steps.workflow-file.outputs.changed && 'This PR changes the review workflow itself, so a person has to approve it: where the instructions say to submit the review as APPROVE, submit it as COMMENT.' || '' }}
+            ${{ steps.workflow-file.outputs.differs && 'The review workflow of this PR is not the one on main, so a person has to approve the PR: where the instructions say to submit the review as APPROVE, submit it as COMMENT.' || '' }}
 
           # Allowed tools organized by category:
           # 1. Core:     Task, Read, Glob, Grep (read-only, no Edit/Write)
