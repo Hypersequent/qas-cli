@@ -11,7 +11,9 @@ Use the **Owner**, **Repository**, and **Pull Request Number** from the context 
 
 ## Step 2: Launch Specialized Review Subagents
 
-Use the Task tool to launch these subagents IN PARALLEL. Each subagent should analyze the PR diff and return a list of specific issues with file paths and line numbers.
+Use the Task tool to launch these subagents IN PARALLEL: all of them in a single message, each with `run_in_background: false`. Each subagent should analyze the PR diff and return a list of specific issues with file paths and line numbers.
+
+**Never launch subagents in the background.** In CI the job ends as soon as your turn does, so ending a turn to wait for them discards every finding and posts nothing.
 
 **Subagent 1: Code Quality Reviewer**
 
@@ -128,23 +130,6 @@ Return ONLY noteworthy gaps with: file path, what's missing, suggested test case
      gh api graphql -f query='mutation($id:ID!){ minimizeComment(input:{subjectId:$id, classifier:OUTDATED}){ minimizedComment { isMinimized } } }' -f id='<REVIEW_NODE_ID>'
      ```
    - Never minimize human-authored reviews.
-
-## Step 4: Clean up progress tracking comments
-
-After the review is submitted, delete any progress tracking comments left by the bot on this PR.
-
-1. Fetch issue comments (these are PR-level comments, not inline review comments):
-   ```bash
-   gh api repos/{owner}/{repo}/issues/{pr_number}/comments --paginate
-   ```
-2. Identify progress comments: bot-authored comments (`user.type == "Bot"`) whose `body` matches EITHER of these patterns:
-   - Body starts with `**Claude finished @`
-   - Body contains `Claude Code is working`
-3. Delete each matching comment:
-   ```bash
-   gh api -X DELETE repos/{owner}/{repo}/issues/{pr_number}/comments/{comment_id}
-   ```
-4. If no progress comments are found, skip silently. Do not fail if a deletion returns an error (the comment may have already been deleted).
 
 ## Guidelines
 
