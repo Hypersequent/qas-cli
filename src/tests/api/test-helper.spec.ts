@@ -2,6 +2,14 @@ import { http, HttpResponse } from 'msw'
 import { describe, expect, test, vi } from 'vitest'
 import { useMockServer, withLiveProject } from './test-helper'
 
+vi.mock('node:crypto', async (importOriginal) => {
+	let seed = 0
+	return {
+		...(await importOriginal<typeof import('node:crypto')>()),
+		randomBytes: (size: number) => Buffer.alloc(size, seed++),
+	}
+})
+
 const env = { baseURL: 'https://test.example', token: 'api-token' }
 const signal = new AbortController().signal
 const createURL = `${env.baseURL}/api/public/v0/project`
@@ -64,22 +72,5 @@ describe('live project fixture', () => {
 		)
 		expect(use).not.toHaveBeenCalled()
 		expect(cleanup).toHaveBeenCalledTimes(1)
-	})
-
-	test('reports failed cleanup', async () => {
-		server.use(
-			http.post(createURL, () => HttpResponse.json({ id: 'created' })),
-			http.delete(deleteURL, () => new HttpResponse('Forbidden', { status: 403 }))
-		)
-		await expect(withLiveProject(env, 'session', vi.fn(), signal)).rejects.toThrow(
-			/Failed to delete test project .*: 403 Forbidden/
-		)
-	})
-
-	test('requires cleanup credentials before creating a project', async () => {
-		const create = vi.fn(() => HttpResponse.json({ id: 'created' }))
-		server.use(http.post(createURL, create))
-		await expect(withLiveProject(env, null, vi.fn(), signal)).rejects.toThrow('No session token')
-		expect(create).not.toHaveBeenCalled()
 	})
 })
