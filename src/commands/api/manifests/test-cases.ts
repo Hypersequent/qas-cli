@@ -18,7 +18,12 @@ import {
 	type UpdateTCasesRequirementsRequest,
 	type UpdateTCasesTagsRequest,
 } from '../../../api/tcases'
-import { PreconditionItemsSchema, filterOpEnum, resourceIdSchema } from '../../../api/schemas'
+import {
+	PreconditionItemsSchema,
+	filterOpEnum,
+	preconditionTextSchema,
+	resourceIdSchema,
+} from '../../../api/schemas'
 import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
 import {
 	commonHelp,
@@ -548,7 +553,7 @@ const tcaseCreate: ApiEndpointSpec = {
 			name: 'precondition-text',
 			type: 'string',
 			describe: help['precondition-text'],
-			schema: z.string().min(1),
+			schema: preconditionTextSchema,
 			bodyKey: 'precondition',
 			yargsOption: { conflicts: ['precondition-items', 'precondition-id'] },
 		},
@@ -696,7 +701,7 @@ const tcaseUpdate: ApiEndpointSpec = {
 			name: 'precondition-text',
 			type: 'string',
 			describe: help['precondition-text'],
-			schema: z.string().min(1),
+			schema: preconditionTextSchema,
 			bodyKey: 'precondition',
 			yargsOption: { conflicts: ['precondition-items', 'precondition-id'] },
 		},

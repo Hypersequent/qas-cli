@@ -111,11 +111,20 @@ describe('mocked', () => {
 		})
 	})
 
-	test('updates with --precondition-items', async ({ project }) => {
-		const items = [{ text: 'User is logged in' }, { text: 'Cart is empty' }]
+	test.each([
+		[
+			'items with text, data or both',
+			[
+				{ text: 'User is logged in' },
+				{ data: [{ type: 'text', data: { value: 'admin' } }] },
+				{ text: 'Cart is empty', data: [{ type: 'text', data: { value: '0' } }] },
+			],
+		],
+		['an empty list, which clears the precondition', []],
+	])('updates with --precondition-items: %s', async (_, items) => {
 		await runCommand(
 			'--project-code',
-			project.code,
+			'PRJ',
 			'--tcase-id',
 			'tc1',
 			'--precondition-items',
@@ -340,7 +349,11 @@ describe('validation errors', () => {
 		JSON.stringify({ title: 'Updated' }),
 	])
 
-	test('rejects --precondition-text and --precondition-id together', async () => {
+	test.each([
+		['precondition-text', 'Some text', 'precondition-id', '42'],
+		['precondition-text', 'Some text', 'precondition-items', '[{"text": "Item"}]'],
+		['precondition-items', '[{"text": "Item"}]', 'precondition-id', '42'],
+	])('rejects --%s and --%s together', async (first, firstValue, second, secondValue) => {
 		await expectValidationError(
 			() =>
 				runCommand(
@@ -348,12 +361,37 @@ describe('validation errors', () => {
 					'PRJ',
 					'--tcase-id',
 					'tc1',
-					'--precondition-text',
-					'Some text',
-					'--precondition-id',
-					'42'
+					`--${first}`,
+					firstValue,
+					`--${second}`,
+					secondValue
 				),
-			/precondition-text and precondition-id are mutually exclusive/
+			new RegExp(`${first} and ${second} are mutually exclusive`)
+		)
+	})
+
+	// The API drops an item without content, so a misspelled key would clear the precondition
+	test.each([
+		[
+			'--precondition-items',
+			'[{"txt": "Item"}]',
+			/--precondition-items\.0: an item must have text or data/,
+		],
+		[
+			'--precondition-items',
+			'[{"text": "Item"}, {"text": " ", "data": []}]',
+			/--precondition-items\.1: an item must have text or data/,
+		],
+		['--precondition-text', ' ', /--precondition-text: text must not be empty/],
+		[
+			'--body',
+			'{"precondition": {"items": [{}]}}',
+			/precondition\.items\.0: an item must have text or data/,
+		],
+	])('rejects a precondition without content: %s %s', async (flag, value, error) => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--tcase-id', 'tc1', flag, value),
+			error
 		)
 	})
 })

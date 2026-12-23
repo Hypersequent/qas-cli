@@ -6,6 +6,7 @@ import {
 	ResourceId,
 	maxChars,
 	paginationParams,
+	preconditionTextSchema,
 	type PreconditionItem,
 	validateRequest,
 } from './schemas'
@@ -37,8 +38,6 @@ const preconditionTitleSchema = z
 	.string()
 	.min(1, 'title must not be empty')
 	.refine(maxChars(255), 'title must be at most 255 characters')
-
-const preconditionTextSchema = z.string().min(1, 'text must not be empty')
 
 // The API uses text, as a single item, only when it gets no items.
 export const CreateSharedPreconditionRequestSchema = z

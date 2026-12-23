@@ -115,6 +115,16 @@ describe('validation errors', () => {
 		)
 	})
 
+	test.each([
+		['--items', '[{"txt": "Item"}]', /--items\.0: an item must have text or data/],
+		['--text', ' ', /--text: text must not be empty/],
+	])('rejects a precondition without content: %s %s', async (flag, value, error) => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--title', 'Logged in', flag, value),
+			error
+		)
+	})
+
 	test('rejects --text and --items together', async () => {
 		await expectValidationError(
 			() =>
