@@ -27,7 +27,6 @@ import { printJson, apiDocsEpilog, kebabToCamelCaseKeys } from '../utils'
 import {
 	commonHelp,
 	customFieldFilterHelp,
-	idListSchema,
 	intListSchema,
 	paginationOptions,
 	projectCodeParam,
@@ -35,6 +34,7 @@ import {
 	requireFieldsOrBody,
 	splitIntList,
 	splitList,
+	tcaseRefListSchema,
 	tcaseRefSchema,
 } from './utils'
 import type { ApiEndpointSpec, ApiFieldSpec, ApiQueryOptionSpec } from '../types'
@@ -264,7 +264,7 @@ const help = {
 	},
 	tcasesUpdateVersion: {
 		describe: 'Move a run test case to the latest version of its test case.',
-		epilog: apiDocsEpilog('run', 'update-run-test-case-version'),
+		epilog: apiDocsEpilog('run', 'update-run-test-case'),
 		examples: [
 			{
 				usage:
@@ -779,7 +779,12 @@ const clone: ApiEndpointSpec = {
 			describe: help['integration-issue-id'],
 			schema: CloneRunRequestSchema.shape.integrationIssueId.unwrap(),
 		},
-		{ name: 'keep-tcase-assignees', type: 'boolean', describe: help['keep-tcase-assignees'] },
+		{
+			name: 'keep-tcase-assignees',
+			type: 'boolean',
+			describe: help['keep-tcase-assignees'],
+			bodyKey: 'keepTCaseAssignees',
+		},
 		{
 			name: 'is-automated',
 			type: 'boolean',
@@ -1035,7 +1040,13 @@ const tcasesAssign: ApiEndpointSpec = {
 	bodyMode: 'json',
 	pathParams: [projectCodeParam, runIdParam],
 	fieldOptions: [
-		{ name: 'tcase-ids', type: 'string', describe: help['tcase-ids'], schema: idListSchema },
+		{
+			name: 'tcase-ids',
+			type: 'string',
+			describe: help['tcase-ids'],
+			schema: tcaseRefListSchema,
+			bodyKey: 'tcases',
+		},
 		{
 			name: 'assignee-id',
 			type: 'number',

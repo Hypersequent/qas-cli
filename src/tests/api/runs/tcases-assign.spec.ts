@@ -54,7 +54,7 @@ describe('mocked', () => {
 			'--run-id',
 			'42',
 			'--tcase-ids',
-			'12, tc1',
+			'12, tc1, TC 1.2:a',
 			'--assignee-id',
 			'5'
 		)
@@ -64,6 +64,7 @@ describe('mocked', () => {
 			tcases: [
 				{ tcaseId: '12', assigneeId: 5 },
 				{ tcaseId: 'tc1', assigneeId: 5 },
+				{ tcaseId: 'TC 1.2:a', assigneeId: 5 },
 			],
 		})
 		expect(result).toEqual(mockResponse)
@@ -159,7 +160,7 @@ describe('validation errors', () => {
 		)
 	})
 
-	test('rejects malformed test case IDs', async () => {
+	test('rejects an empty test case ID', async () => {
 		await expectValidationError(
 			() =>
 				runCommand(
@@ -168,11 +169,11 @@ describe('validation errors', () => {
 					'--run-id',
 					'1',
 					'--tcase-ids',
-					'12,a/b',
+					'12,,13',
 					'--assignee-id',
 					'5'
 				),
-			/--tcase-ids.*must be comma-separated IDs/
+			/--tcase-ids: must be comma-separated test case IDs.*none of them empty/
 		)
 	})
 
@@ -190,7 +191,7 @@ describe('validation errors', () => {
 					'--assignee-id',
 					'5'
 				),
-			/Must contain at most 1000 test cases/
+			/--tcase-ids: Must contain at most 1000 test cases/
 		)
 	})
 })
