@@ -39,6 +39,8 @@ jobs:
 
       - name: Claude Code Review
         id: claude-review
+        # Shorter than the job's timeout, which would count as cancelled and delete the progress comment
+        timeout-minutes: 13
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -82,10 +84,14 @@ jobs:
       - name: Check that a review was posted
         # Claude can stop early and still succeed. There is no conclusion when the action skips a PR.
         if: steps.claude-review.outputs.conclusion == 'success'
+        # An earlier run can have reviewed the same commit, so only a review submitted since this run
+        # started counts. A pending review has no submission time.
         run: |
+          STARTED_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          export STARTED_AT
           reviews=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews" --paginate \
             --jq '.[] | select(.user.login == "claude[bot]" or .user.login == "github-actions[bot]")
-              | select(.commit_id == env.HEAD_SHA) | .html_url')
+              | select(.commit_id == env.HEAD_SHA and .submitted_at >= env.STARTED_AT) | .html_url')
           if [ -z "$reviews" ]; then
             echo "::error::Claude finished without posting a review of $HEAD_SHA"
             exit 1

@@ -66,8 +66,7 @@ async function createTestProject(baseURL: string, token: string): Promise<TestPr
 	const api = createApi(baseURL, token)
 	const code = generateProjectCode()
 	const created = await api.projects.create({ code, title: `[CLI] Test ${code}` })
-	const project = await api.projects.get(created.id)
-	return { code: project.code, id: project.id }
+	return { code, id: created.id }
 }
 
 // The public API can't delete a project, so this uses the login session. It goes as a bearer token,

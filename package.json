@@ -11,7 +11,7 @@
   "types": "./build/bin/qasphere.d.ts",
   "scripts": {
     "test": "vitest run --tagsFilter=!live",
-    "test:live": "vitest run --tagsFilter=live",
+    "test:live": "vitest run --tagsFilter=live --testTimeout=15000",
     "test:watch": "vitest",
     "build": "pnpm clean && tsc && ts-add-js-extension --dir=./build && chmod +x build/bin/qasphere.js",
     "clean": "rm -rf ./build",
