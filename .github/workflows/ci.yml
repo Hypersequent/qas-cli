@@ -61,9 +61,12 @@ jobs:
         run: cd mnode-test && ./docker-test.sh
 
       - name: Run live API tests
-        # Dependabot PRs don't have access to repository secrets, so live tests
-        # would always fail. Skip them for Dependabot-triggered runs.
-        if: github.actor != 'dependabot[bot]'
+        # PRs from Dependabot and from forks don't have access to repository secrets,
+        # so live tests would always fail there.
+        if: >-
+          github.actor != 'dependabot[bot]' &&
+          (github.event_name != 'pull_request' ||
+            github.event.pull_request.head.repo.full_name == github.repository)
         env:
           QAS_TEST_URL: ${{ secrets.QAS_TEST_URL }}
           QAS_TEST_TOKEN: ${{ secrets.QAS_TEST_TOKEN }}

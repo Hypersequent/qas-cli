@@ -11,6 +11,13 @@ import {
 import { setupServer, type SetupServer } from 'msw/node'
 import type { RequestHandler } from 'msw'
 import { createApi } from '../../api/index'
+import {
+	withAuth,
+	withBaseUrl,
+	withDevAuth,
+	withFetchMiddlewares,
+	withHttpRetry,
+} from '../../api/utils'
 import { randomBytes } from 'node:crypto'
 import { run } from '../../commands/main'
 
@@ -20,8 +27,7 @@ declare module 'vitest' {
 	}
 }
 
-const { QAS_TEST_URL, QAS_TEST_TOKEN, QAS_TEST_USERNAME, QAS_TEST_PASSWORD, QAS_DEV_AUTH } =
-	process.env
+const { QAS_TEST_URL, QAS_TEST_TOKEN, QAS_TEST_USERNAME, QAS_TEST_PASSWORD } = process.env
 
 const isRealApi = !!(QAS_TEST_URL && QAS_TEST_TOKEN && QAS_TEST_USERNAME && QAS_TEST_PASSWORD)
 
@@ -60,23 +66,30 @@ async function createTestProject(baseURL: string, token: string): Promise<TestPr
 	const api = createApi(baseURL, token)
 	const code = generateProjectCode()
 	const created = await api.projects.create({ code, title: `[CLI] Test ${code}` })
-	const project = await api.projects.get(created.id)
-	return { code: project.code, id: project.id }
+	return { code, id: created.id }
 }
 
+// The public API can't delete a project, so this uses the login session. It goes as a bearer token,
+// as the server takes a session cookie only from a browser.
 async function deleteTestProject(baseURL: string, code: string): Promise<void> {
 	const sessionToken = inject('sessionToken')
 	if (!sessionToken) {
 		throw new Error('No session token provided — check globalSetup login')
 	}
-	const cookies = [`session=${sessionToken}`]
-	if (QAS_DEV_AUTH) {
-		cookies.push(`_devauth=${QAS_DEV_AUTH}`)
+	const fetcher = withFetchMiddlewares(
+		fetch,
+		withBaseUrl(baseURL),
+		withDevAuth,
+		withAuth(sessionToken),
+		withHttpRetry
+	)
+	const response = await fetcher(`/api/project/${code}`, { method: 'DELETE' })
+	// Unnoticed leftovers pile up until new projects clash with their codes
+	if (!response.ok) {
+		throw new Error(
+			`Failed to delete test project ${code}: ${response.status} ${await response.text()}`
+		)
 	}
-	await fetch(`${baseURL}/api/project/${code}`, {
-		method: 'DELETE',
-		headers: { Cookie: cookies.join('; ') },
-	})
 }
 
 function mockConsoleLog() {
