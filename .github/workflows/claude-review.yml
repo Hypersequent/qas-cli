@@ -6,9 +6,11 @@ on:
 
 jobs:
   review:
+    # Only people with write access can push a branch here. author_association isn't used, as it
+    # doesn't show private organization members as members.
     if: >-
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
-        github.event.pull_request.author_association)
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     concurrency:
       group: claude-review-${{ github.event.pull_request.number }}
@@ -25,13 +27,29 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Check if this workflow differs from main
+        id: workflow-file
+        run: |
+          file=.github/workflows/claude-review.yml
+          gh api "repos/$GITHUB_REPOSITORY/contents/$file" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/main.yml"
+          cmp -s "$RUNNER_TEMP/main.yml" "$file" || echo "differs=true" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Claude Code Review
         id: claude-review
+        # Shorter than the job's timeout, which would count as cancelled and delete the progress comment
+        timeout-minutes: 13
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The Claude app gives a token only while this file is the same as on main, and without one
+          # the action skips the PR. GitHub's own token covers a PR that changes this file, and one
+          # stacked on a branch that has another version of it.
+          github_token: ${{ steps.workflow-file.outputs.differs && github.token || '' }}
 
-          # Enable progress tracking for visual feedback
+          # A live progress comment, deleted by the last step
           track_progress: true
 
           prompt: |
@@ -42,6 +60,7 @@ jobs:
 
             Read and execute the code review instructions in `.claude/commands/review-pr.md`.
             Use the context above for all API calls.
+            ${{ steps.workflow-file.outputs.differs && 'The review workflow of this PR is not the one on main, so a person has to approve the PR: where the instructions say to submit the review as APPROVE, submit it as COMMENT.' || '' }}
 
           # Allowed tools organized by category:
           # 1. Core:     Task, Read, Glob, Grep (read-only, no Edit/Write)
@@ -56,9 +75,43 @@ jobs:
           # 7. Security: code scanning, secret scanning, dependabot
           # 8. Bash gh:  gh pr view/diff, gh issue view, gh api
           claude_args: |
-            --model claude-opus-4-6
+            --model claude-opus-5-6
             --max-turns 50
             --allowedTools "Task,Read,Glob,Grep,mcp__github__get_pull_request,mcp__github__get_pull_request_diff,mcp__github__pull_request_read,mcp__github__list_pull_requests,mcp__github__search_pull_requests,mcp__github__create_pending_pull_request_review,mcp__github__add_comment_to_pending_review,mcp__github__submit_pending_pull_request_review,mcp__github__add_reply_to_pull_request_comment,mcp__github__get_file_contents,mcp__github__get_repository_tree,mcp__github__list_commits,mcp__github__get_commit,mcp__github__search_code,mcp__github__issue_read,mcp__github__search_issues,mcp__github__list_issues,mcp__github__actions_get,mcp__github__get_job_logs,mcp__github__list_code_scanning_alerts,mcp__github__get_code_scanning_alert,mcp__github__list_secret_scanning_alerts,mcp__github__get_secret_scanning_alert,mcp__github__list_dependabot_alerts,mcp__github__get_dependabot_alert,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh api:*)"
 
         env:
           MAX_MCP_OUTPUT_TOKENS: '50000'
+
+      - name: Check that a review was posted
+        # Claude can stop early and still succeed. There is no conclusion when the action skips a PR.
+        if: steps.claude-review.outputs.conclusion == 'success'
+        # An earlier run can have reviewed the same commit, so only a review submitted since this run
+        # started counts. A pending review has no submission time.
+        run: |
+          STARTED_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          export STARTED_AT
+          reviews=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews" --paginate \
+            --jq '.[] | select(.user.login == "claude[bot]" or .user.login == "github-actions[bot]")
+              | select(.commit_id == env.HEAD_SHA and .submitted_at >= env.STARTED_AT) | .html_url')
+          if [ -z "$reviews" ]; then
+            echo "::error::Claude finished without posting a review of $HEAD_SHA"
+            exit 1
+          fi
+          echo "$reviews"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+      - name: Delete the progress comment
+        # The review has the findings. After a failure the comment stays, to show where Claude stopped.
+        # Only this run's comment is deleted, as Claude's answers to @claude look the same.
+        if: success() || cancelled()
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
+            --jq '.[] | select(.user.login == "claude[bot]" or .user.login == "github-actions[bot]")
+              | select(.body | contains("/actions/runs/" + env.GITHUB_RUN_ID)) | .id' |
+            xargs -I{} gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/comments/{}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}

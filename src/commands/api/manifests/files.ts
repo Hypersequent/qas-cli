@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
+import { MAX_FILE_SIZE_BYTES } from '../../../api/file'
 import { printJson, apiDocsEpilog } from '../utils'
 import type { ApiEndpointSpec } from '../types'
 
@@ -21,7 +22,7 @@ const upload: ApiEndpointSpec = {
 	commandPath: ['files', 'upload'],
 	describe: help.upload.describe,
 	bodyMode: 'file',
-	maxSize: 1024 * 1024 * 50,
+	maxSize: MAX_FILE_SIZE_BYTES,
 	pathParams: [],
 	epilog: help.upload.epilog,
 	examples: help.upload.examples,
