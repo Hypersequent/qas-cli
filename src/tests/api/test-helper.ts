@@ -64,18 +64,34 @@ function generateProjectCode(): string {
 
 async function createTestProject(baseURL: string, token: string): Promise<TestProject> {
 	const api = createApi(baseURL, token)
-	const code = generateProjectCode()
-	const created = await api.projects.create({ code, title: `[CLI] Test ${code}` })
-	return { code, id: created.id }
+	// Another test or an old project can already own this five-character code.
+	const attempted = new Set<string>()
+	for (;;) {
+		const code = generateProjectCode()
+		if (attempted.has(code)) continue
+		attempted.add(code)
+		try {
+			const created = await api.projects.create({ code, title: `[CLI] Test ${code}` })
+			return { code, id: created.id }
+		} catch (error) {
+			if (
+				attempted.size >= 3 ||
+				!(error instanceof Error) ||
+				error.message !== 'a project with the same title or code already exists'
+			) {
+				throw error
+			}
+		}
+	}
 }
 
 // The public API can't delete a project, so this uses the login session. It goes as a bearer token,
 // as the server takes a session cookie only from a browser.
-async function deleteTestProject(baseURL: string, code: string): Promise<void> {
-	const sessionToken = inject('sessionToken')
-	if (!sessionToken) {
-		throw new Error('No session token provided — check globalSetup login')
-	}
+async function deleteTestProject(
+	baseURL: string,
+	code: string,
+	sessionToken: string
+): Promise<void> {
 	const fetcher = withFetchMiddlewares(
 		fetch,
 		withBaseUrl(baseURL),
@@ -361,16 +377,31 @@ export function testBodyInput(
 	describe('body input', () => fn(helpers))
 }
 
+export async function withLiveProject(
+	{ baseURL, token }: { baseURL: string; token: string },
+	sessionToken: string | null,
+	use: (project: TestProject) => Promise<void>,
+	signal: AbortSignal
+): Promise<void> {
+	if (!sessionToken) {
+		throw new Error('No session token provided — check globalSetup login')
+	}
+	const project = await createTestProject(baseURL, token)
+	try {
+		// Setup can finish after Vitest has already timed out the test.
+		signal.throwIfAborted()
+		await use(project)
+	} finally {
+		await deleteTestProject(baseURL, project.code, sessionToken)
+	}
+}
+
 export const test = baseTest.extend<{ project: TestProject }>({
-	// eslint-disable-next-line no-empty-pattern, @typescript-eslint/no-empty-object-type
-	project: async ({}: {}, use) => {
+	project: async ({ signal }, use) => {
 		if (!isRealApi) {
 			await use({ code: 'PRJ', id: 'mock-id' })
 			return
 		}
-		const env = configureEnv()
-		const project = await createTestProject(env.baseURL, env.token)
-		await use(project)
-		await deleteTestProject(env.baseURL, project.code)
+		await withLiveProject(configureEnv(), inject('sessionToken'), use, signal)
 	},
 })
