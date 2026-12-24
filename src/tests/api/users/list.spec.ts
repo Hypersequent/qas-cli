@@ -5,7 +5,7 @@ import { test, baseURL, token, useMockServer, runCli } from '../test-helper'
 const runCommand = <T = unknown>(...args: string[]) => runCli<T>('api', 'users', 'list', ...args)
 
 describe('mocked', () => {
-	const mockUsers = [{ email: 'user@example.com', name: 'User', role: 'admin' }]
+	const mockUsers = [{ id: 1, email: 'user@example.com', name: 'User', role: 'admin' }]
 
 	useMockServer(
 		http.get(`${baseURL}/api/public/v0/users`, ({ request }) => {
