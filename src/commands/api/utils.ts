@@ -246,7 +246,7 @@ function readBodyInput(args: Record<string, unknown>): unknown {
 		}
 	}
 
-	if (bodyFile) {
+	if (bodyFile !== undefined) {
 		if (!existsSync(bodyFile)) {
 			throw new Error(`File not found for --body-file: ${bodyFile}`)
 		}

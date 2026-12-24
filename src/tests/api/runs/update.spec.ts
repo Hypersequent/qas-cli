@@ -38,7 +38,7 @@ describe('mocked', () => {
 		lastRequest = null
 	})
 
-	test('updates a run, taking it out of its milestone', async ({ project }) => {
+	test('updates a run, clearing its milestone, assignee and configuration', async ({ project }) => {
 		const result = await runCommand(
 			'--project-code',
 			project.code,
@@ -47,6 +47,8 @@ describe('mocked', () => {
 			'--title',
 			'Sprint 2',
 			'--milestone-id',
+			'0',
+			'--assignment-id',
 			'0',
 			'--configuration-id',
 			'',
@@ -58,6 +60,7 @@ describe('mocked', () => {
 		expect(lastRequest).toEqual({
 			title: 'Sprint 2',
 			milestoneId: 0,
+			assignmentId: 0,
 			configurationId: '',
 			integrationIssueId: 'QA-12',
 		})
@@ -86,6 +89,33 @@ describe('mocked', () => {
 		const body = { title: 'Sprint 2', milestoneId: null, assignmentId: null, configurationId: null }
 		await runCommand('--project-code', 'PRJ', '--run-id', '42', '--body', JSON.stringify(body))
 		expect(lastRequest).toEqual(body)
+	})
+
+	test.each([
+		{ flags: ['--milestone-id', ''], error: /--milestone-id must be a number, not empty/ },
+		{ flags: ['--assignment-id', ''], error: /--assignment-id must be a number, not empty/ },
+		{ flags: ['--configuration-id'], error: /Not enough arguments following: configuration-id/ },
+		{
+			flags: ['--configuration-id', '--description', 'X'],
+			error: /Not enough arguments following: configuration-id/,
+		},
+		{ flags: ['--body'], error: /Not enough arguments following: body/ },
+		{ flags: ['--body-file'], error: /Not enough arguments following: body-file/ },
+		{ flags: ['--body-file', ''], error: /File not found for --body-file/ },
+	])('rejects $flags without sending a request', async ({ flags, error }) => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--run-id', '42', '--title', 'Sprint 2', ...flags),
+			error
+		)
+		expect(lastRequest).toBeNull()
+	})
+
+	test('rejects an empty --run-id', async () => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--title', 'X', '--run-id', ''),
+			/--run-id must be a number, not empty/
+		)
+		expect(lastRequest).toBeNull()
 	})
 
 	testBodyInput(

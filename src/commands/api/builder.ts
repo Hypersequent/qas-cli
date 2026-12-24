@@ -2,7 +2,13 @@ import type { Argv, CommandModule, Options } from 'yargs'
 import { Parser } from 'yargs/helpers'
 import { executeCommand } from './executor'
 import { formatApiError, isCustomFieldOption } from './utils'
-import type { ApiEndpointSpec, ApiFieldSpec, ApiPathParamSpec, ApiQueryOptionSpec } from './types'
+import type {
+	ApiEndpointSpec,
+	ApiFieldSpec,
+	ApiPathParamSpec,
+	ApiQueryOptionSpec,
+	ApiValueType,
+} from './types'
 
 interface CommandNode {
 	segment: string
@@ -34,11 +40,37 @@ function buildCommandTree(specs: ApiEndpointSpec[]): CommandNode {
 	return root
 }
 
+/**
+ * The yargs settings for an option's value. An unset shell variable can leave a flag bare or empty.
+ * By default yargs reads a bare string flag as '' and an empty number as 0, and both can clear a
+ * field. Only an explicit '' or 0 may do that.
+ */
+function valueOption(name: string, type: ApiValueType): Options {
+	if (type === 'boolean') return { type }
+	if (type === 'string') return { type, requiresArg: true }
+
+	const toNumber = (value: unknown): number => {
+		// --no-<name> gives false, which Number() turns into 0 as well
+		if (typeof value !== 'string' || value.trim() === '') {
+			throw new Error(`--${name} must be a number, not empty`)
+		}
+		return Number(value)
+	}
+	return {
+		type,
+		// With both types set, yargs keeps the value as text for `coerce` and help still says [number]
+		string: true,
+		requiresArg: true,
+		// A repeated flag gives an array, which the schemas reject
+		coerce: (value: unknown) => (Array.isArray(value) ? value.map(toNumber) : toNumber(value)),
+	}
+}
+
 function buildPathParamOptions(pathParams: ApiPathParamSpec[]): Record<string, Options> {
 	const options: Record<string, Options> = {}
 	for (const param of pathParams) {
 		options[param.name] = {
-			type: param.type,
+			...valueOption(param.name, param.type),
 			demandOption: true,
 			describe: param.describe,
 		}
@@ -50,7 +82,7 @@ function buildOptions(specs: (ApiQueryOptionSpec | ApiFieldSpec)[]): Record<stri
 	const options: Record<string, Options> = {}
 	for (const spec of specs) {
 		options[spec.name] = {
-			type: spec.type,
+			...valueOption(spec.name, spec.type),
 			// Same format as the [choices: ...] yargs prints
 			describe: spec.helpChoices
 				? `${spec.describe} [choices: ${spec.helpChoices.map((c) => JSON.stringify(c)).join(', ')}]`
@@ -120,9 +152,9 @@ function createEndpointCommand(spec: ApiEndpointSpec): CommandModule {
 
 			if (spec.bodyMode === 'json') {
 				yargs.options({
-					body: { type: 'string', describe: 'Request body as inline JSON' },
+					body: { ...valueOption('body', 'string'), describe: 'Request body as inline JSON' },
 					'body-file': {
-						type: 'string',
+						...valueOption('body-file', 'string'),
 						describe: 'Path to a JSON file to use as request body',
 					},
 				})
@@ -135,7 +167,7 @@ function createEndpointCommand(spec: ApiEndpointSpec): CommandModule {
 			} else if (spec.bodyMode === 'file') {
 				yargs.options({
 					file: {
-						type: 'string',
+						...valueOption('file', 'string'),
 						demandOption: true,
 						describe: 'Path to file to upload',
 					},
