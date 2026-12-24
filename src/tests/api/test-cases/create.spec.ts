@@ -648,16 +648,17 @@ describe('validation errors', () => {
 		)
 	})
 
-	test('rejects a precondition without any field', async () => {
+	test.each([
+		[
+			'--body',
+			'{"title": "Test", "type": "standalone", "folderId": 1, "priority": "high", "precondition": {}}',
+			/precondition requires sharedPreconditionId, items or text/,
+		],
+		['--precondition-text', '', /--precondition-text: text must not be empty/],
+	])('rejects a precondition without content: %s "%s"', async (flag, value, error) => {
 		await expectValidationError(
-			() =>
-				runCommand(
-					'--project-code',
-					'PRJ',
-					'--body',
-					'{"title": "Test", "type": "standalone", "folderId": 1, "priority": "high", "precondition": {}}'
-				),
-			/precondition requires sharedPreconditionId, items or text/
+			() => runCommand('--project-code', 'PRJ', '--title', 'Test', flag, value),
+			error
 		)
 	})
 
