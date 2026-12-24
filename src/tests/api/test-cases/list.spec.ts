@@ -167,20 +167,29 @@ describe('validation errors', () => {
 		)
 	})
 
-	test.each([['--cf-automation'], ['--cf-automation', '--cf-code', 'X']])(
-		'rejects a --cf-* option without a value: %s',
-		async (...args: string[]) => {
-			await expectValidationError(
-				() => runCommand('--project-code', 'PRJ', ...args),
-				/--cf-automation needs a value/
-			)
-		}
-	)
+	test.each([
+		['--cf-automation'],
+		['--cf-automation', '--cf-code', 'X'],
+		['--cf-automation', 'X', '--cf-automation'],
+	])('rejects a --cf-* option without a value: %s', async (...args: string[]) => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', ...args),
+			/--cf-automation needs a value/
+		)
+	})
 
 	test.each(['folders', 'tags'])('rejects a non-integer in --%s', async (option) => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', `--${option}`, '1,a'),
 			new RegExp(`--${option}\\.1: .*expected number`)
+		)
+	})
+
+	// --limit 0 returns only the total count
+	test('rejects an empty --limit', async () => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--limit', ''),
+			/--limit must be a number, not empty/
 		)
 	})
 

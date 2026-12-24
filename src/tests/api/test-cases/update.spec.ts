@@ -236,7 +236,16 @@ describe('mocked', () => {
 		})
 	})
 
-	test('--tags "" clears tags by sending an empty array', async ({ project }) => {
+	test('--tags "" clears tags by sending an empty array, a bare --tags fails', async ({
+		project,
+	}) => {
+		await expectValidationError(
+			() =>
+				runCommand('--project-code', project.code, '--tcase-id', 'tc1', '--title', 'X', '--tags'),
+			/Not enough arguments following: tags/
+		)
+		expect(lastRequest).toBeNull()
+
 		await runCommand('--project-code', project.code, '--tcase-id', 'tc1', '--tags', '')
 		expect(lastRequest).toEqual({ tags: [] })
 	})
