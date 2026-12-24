@@ -32,6 +32,9 @@ jobs:
       - name: Run tests
         run: pnpm test
 
+      - name: Test release documentation automation
+        run: bash .github/test-release-docs.sh
+
       - name: Build project
         run: pnpm build
 

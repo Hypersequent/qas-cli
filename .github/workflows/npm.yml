@@ -12,7 +12,6 @@ jobs:
   publish:
     outputs:
       published: ${{ steps.compare.outputs.publish }}
-      version: ${{ steps.pkg-version.outputs.version }}
     runs-on: ubuntu-latest
 
     steps:
@@ -75,56 +74,13 @@ jobs:
 
   docs:
     needs: publish
-    if: needs.publish.outputs.published == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A full retry may see this version or a later one already on npm.
+    if: needs.publish.outputs.published == 'true' || github.run_attempt > 1
     permissions:
       contents: read
-    env:
-      VERSION: ${{ needs.publish.outputs.version }}
-      SITE: Hypersequent/qasphere-site
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check out site documentation
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ env.SITE }}
-          ref: main
-          path: site
-          token: ${{ secrets.QASPHERE_SITE_TOKEN }}
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /content/docs/cli/
-            /content/docs/integrations/result-upload/
-            /content/docs/integrations/ci-cd/
-
-      - name: Prepare release context
-        run: |
-          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^)
-          mkdir review
-          git diff "$previous" HEAD -- README.md skills/qas-cli src/commands src/api src/utils > review/release.diff
-          cp -R README.md src skills site/content review/
-          npm install --global @anthropic-ai/claude-code@2.1.357
-
-      - name: Update CLI docs with Claude
-        working-directory: review
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        # Keep the private site's content and Claude's response out of public logs.
-        run: |
-          claude -p --restricted --no-session-persistence --max-turns 60 \
-            --tools "Read,Glob,Grep,Edit" --allowedTools "Read,Glob,Grep,Edit(content/docs/**)" \
-            -- "qas-cli $VERSION just published to npm. Follow the instructions below.
-          $(cat ../.github/release-docs.md)" > "$RUNNER_TEMP/summary.md"
-          test -s "$RUNNER_TEMP/summary.md"
-
-      - name: Open site pull request
-        working-directory: site
-        env:
-          GH_TOKEN: ${{ secrets.QASPHERE_SITE_TOKEN }}
-        run: bash ../.github/open-docs-pr.sh
+    uses: ./.github/workflows/release-docs.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      QASPHERE_SITE_TOKEN: ${{ secrets.QASPHERE_SITE_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
