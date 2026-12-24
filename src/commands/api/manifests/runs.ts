@@ -1145,6 +1145,13 @@ const pauseTimeTracker: ApiEndpointSpec = {
 	},
 }
 
+// Taken as text: yargs turns an empty number option into 0, which would erase the tracked time.
+const durationFlagSchema = z
+	.string()
+	.regex(/^-?\d+(\.\d+)?$/, 'must be a number of milliseconds')
+	.transform(Number)
+	.pipe(SetTimeTrackerRequestSchema.shape.duration)
+
 const setTimeTracker: ApiEndpointSpec = {
 	id: 'runs.time-trackers.set',
 	commandPath: ['runs', 'time-trackers', 'set'],
@@ -1152,9 +1159,9 @@ const setTimeTracker: ApiEndpointSpec = {
 	fieldOptions: [
 		{
 			name: 'duration',
-			type: 'number',
+			type: 'string',
 			describe: help.duration,
-			schema: SetTimeTrackerRequestSchema.shape.duration,
+			schema: durationFlagSchema,
 		},
 	],
 	check: requireFieldsOrBody('duration'),

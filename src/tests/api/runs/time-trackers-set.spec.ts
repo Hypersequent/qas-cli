@@ -87,11 +87,20 @@ describe('validation errors', () => {
 			/Either --body, --body-file, or --duration is required/
 		)
 	})
+	test('rejects --duration= without a value', async () => {
+		await expectValidationError(
+			() => runCommand(...requiredArgs, '--duration='),
+			/--duration: must be a number of milliseconds/
+		)
+	})
 	test.each([
 		['-1', /at least 0/],
 		['0.5', /integer/],
 		['359999001', /at most 359999000/],
-	] as const)('rejects duration %s', async (value, pattern) => {
+		['', /--duration: must be a number of milliseconds/],
+		[' ', /--duration: must be a number of milliseconds/],
+		['abc', /--duration: must be a number of milliseconds/],
+	] as const)('rejects duration "%s"', async (value, pattern) => {
 		await expectValidationError(() => runCommand(...requiredArgs, '--duration', value), pattern)
 	})
 })
