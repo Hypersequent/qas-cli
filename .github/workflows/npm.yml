@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   publish:
+    outputs:
+      published: ${{ steps.compare.outputs.publish }}
     runs-on: ubuntu-latest
 
     steps:
@@ -32,7 +34,7 @@ jobs:
       - name: Get published version from npm
         id: npm-version
         run: |
-          PUBLISHED_VERSION=$(npm view $(jq -r .name package.json) version || echo "0.0.0")
+          PUBLISHED_VERSION=$(npm view "$(jq -r .name package.json)" version || echo "0.0.0")
           echo "published_version=$PUBLISHED_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
@@ -69,3 +71,16 @@ jobs:
         if: steps.compare.outputs.publish == 'true' && failure()
         run: |
           echo "Failed to publish package version ${{ steps.pkg-version.outputs.version }} to npm"
+
+  docs:
+    needs: publish
+    # A full retry may see this version or a later one already on npm.
+    if: needs.publish.outputs.published == 'true' || github.run_attempt > 1
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-docs.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      QASPHERE_SITE_TOKEN: ${{ secrets.QASPHERE_SITE_TOKEN }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

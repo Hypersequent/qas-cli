@@ -1,0 +1,102 @@
+name: Propose CLI documentation updates
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      QASPHERE_SITE_TOKEN:
+        required: true
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published CLI release tag (e.g. v0.11.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    concurrency: release-docs-${{ inputs.tag }}
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      SITE: Hypersequent/qasphere-site
+    steps:
+      # Dispatch from main to use the latest automation with an older release.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify release
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Expected a version tag such as v0.11.0"
+            exit 1
+          fi
+          version=${RELEASE_TAG#v}
+          git show "refs/tags/$RELEASE_TAG:package.json" |
+            jq -e --arg version "$version" '.name == "qas-cli" and .version == $version' >/dev/null ||
+            { echo "::error::Release tag missing or inconsistent with package.json"; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
+            npm view "qas-cli@$version" version | grep -Fxq "$version" ||
+              { echo "::error::Could not verify published npm version"; exit 1; }
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Check out site documentation
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SITE }}
+          ref: main
+          path: site
+          token: ${{ secrets.QASPHERE_SITE_TOKEN }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /content/docs/cli/
+            /content/docs/integrations/result-upload/
+            /content/docs/integrations/ci-cd/
+
+      - name: Check for an existing PR or recover a pushed branch
+        id: check
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ secrets.QASPHERE_SITE_TOKEN }}
+        run: bash ../.github/open-docs-pr.sh check
+
+      - name: Prepare release context
+        if: steps.check.outputs.generate == 'true'
+        run: |
+          release="refs/tags/$RELEASE_TAG"
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$release^")
+          mkdir review
+          git diff "$previous" "$release" -- README.md skills/qas-cli src/commands src/api src/utils > review/release.diff
+          git archive "$release" README.md src skills | tar -x -C review
+          cp -R site/content review/
+          npm install --global @anthropic-ai/claude-code@2.1.357
+
+      - name: Update CLI docs with Claude
+        if: steps.check.outputs.generate == 'true'
+        working-directory: review
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash ../.github/update-docs.sh
+
+      - name: Open site pull request
+        if: steps.check.outputs.generate == 'true'
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ secrets.QASPHERE_SITE_TOKEN }}
+        run: bash ../.github/open-docs-pr.sh create
