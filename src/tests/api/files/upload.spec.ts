@@ -9,7 +9,14 @@ const runCommand = <T = unknown>(...args: string[]) => runCli<T>('api', 'files',
 
 describe('mocked', () => {
 	let tempDir: string
-	const mockResponse = { id: 'file1', url: 'https://example.com/file1.png' }
+	const mockResponse = {
+		id: 'file1',
+		fileName: 'screenshot.png',
+		mimeType: 'image/png',
+		size: 16,
+		stableUrl: '/api/file/file1',
+		url: 'https://example.com/api/file/file1',
+	}
 
 	useMockServer(
 		http.post(`${baseURL}/api/public/v0/file/batch`, async ({ request }) => {

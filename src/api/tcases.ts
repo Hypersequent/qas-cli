@@ -257,7 +257,7 @@ const requirementRefSchema = z.object({
 	url: z.union([z.literal(''), httpUrlSchema]).optional(),
 })
 
-// As `files upload` returns them, with the file's name, MIME type and size added.
+// As `files upload` returns them.
 const fileSchema = z.object({
 	id: z.string().min(1, 'id must not be empty'),
 	fileName: z.string().min(1, 'fileName must not be empty'),

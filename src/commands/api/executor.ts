@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { resolveAuth } from '../../utils/credentials'
 import { createApi } from '../../api/index'
+import { fileTooLargeMessage } from '../../api/file'
 import {
 	ArgumentValidationError,
 	type ArgumentValidationIssue,
@@ -74,12 +75,8 @@ export async function executeCommand(
 				throw new Error(`Not a file: ${filePath}`)
 			}
 			if (spec.maxSize !== undefined) {
-				const fileSize = stats.size
-				if (fileSize > spec.maxSize) {
-					const maxMiB = (spec.maxSize / (1024 * 1024)).toFixed(0)
-					throw new Error(
-						`File size (${(fileSize / (1024 * 1024)).toFixed(1)} MiB) exceeds the maximum allowed size of ${maxMiB} MiB`
-					)
+				if (stats.size > spec.maxSize) {
+					throw new Error(fileTooLargeMessage(stats.size, spec.maxSize))
 				}
 			}
 			body = filePath

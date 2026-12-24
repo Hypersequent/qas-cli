@@ -11,7 +11,8 @@ import { ResultUploadCommandArgs, UploadCommandType } from './ResultUploadComman
 import { DuplicateTCaseMapping, TCaseWithResult, mapResolvedResultsToTCases } from './mapping'
 
 const MAX_CONCURRENT_BATCH_UPLOADS = 3
-const MAX_BATCH_SIZE_BYTES = 100 * 1024 * 1024 // 100 MiB
+// 99 MB, so that a batch request with its multipart overhead stays under 100 MB
+const MAX_BATCH_SIZE_BYTES = 99 * 1000 * 1000
 const MAX_BATCH_FILE_COUNT = 100
 let MAX_RESULTS_IN_REQUEST = 500 // Only updated from tests, otherwise it's a constant
 

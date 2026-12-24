@@ -90,7 +90,7 @@ qasphere allure-upload [options] <directories..>
 | `--run-name <template>` | Name template for the new test run. Supports `{env:VAR}` and date placeholders (see below). Default: `"Automated test run - {MMM} {DD}, {YYYY}, {hh}:{mm}:{ss} {AMPM}"` |
 | `--create-tcases`       | Create new test cases in QA Sphere for results that have no valid marker. Only applies when creating a new run (no `--run-url`).                                        |
 | `--attachments`         | Detect and upload file attachments with each test result.                                                                                                               |
-| `--force`               | Ignore API request errors, invalid test cases, or missing attachments and continue uploading.                                                                           |
+| `--force`               | Ignore API request errors, invalid test cases, or missing or oversized attachments and continue uploading.                                                              |
 | `--ignore-unmatched`    | Suppress individual unmatched test messages; show a summary count only.                                                                                                 |
 | `--skip-report-stdout`  | When to skip stdout from test results. Choices: `on-success`, `never` (default).                                                                                        |
 | `--skip-report-stderr`  | When to skip stderr from test results. Choices: `on-success`, `never` (default).                                                                                        |
