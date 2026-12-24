@@ -10,8 +10,10 @@ import {
 	createFolder,
 	createTCase,
 	createRun,
+	createTestPlan,
 	testRejectsInvalidIdentifier,
 	testBodyInput,
+	expectValidationError,
 } from '../test-helper'
 
 const runCommand = <T = unknown>(...args: string[]) => runCli<T>('api', 'runs', 'clone', ...args)
@@ -63,6 +65,26 @@ describe('mocked', () => {
 		expect(result).toEqual({ id: 99 })
 	})
 
+	test('clones a run into a test plan, keeping its test case assignees', async ({ project }) => {
+		await runCommand(
+			'--project-code',
+			project.code,
+			'--run-id',
+			'42',
+			'--title',
+			'Firefox',
+			'--plan-id',
+			'3',
+			'--keep-tcase-assignees'
+		)
+		expect(lastRequest).toEqual({
+			runId: 42,
+			title: 'Firefox',
+			planId: 3,
+			keepTCaseAssignees: true,
+		})
+	})
+
 	testBodyInput(
 		runCommand,
 		() => lastRequest,
@@ -107,6 +129,43 @@ describe('validation errors', () => {
 			errorSpy.mockRestore()
 		}
 	})
+
+	test('rejects a non-positive plan-id', async () => {
+		await expectValidationError(
+			() =>
+				runCommand('--project-code', 'PRJ', '--run-id', '42', '--title', 'Clone', '--plan-id', '0'),
+			/--plan-id.*planId must be a positive integer/
+		)
+	})
+
+	test("rejects the fields a test plan's clone takes from the plan", async () => {
+		await expectValidationError(
+			() =>
+				runCommand(
+					'--project-code',
+					'PRJ',
+					'--run-id',
+					'42',
+					'--title',
+					'Clone',
+					'--plan-id',
+					'3',
+					'--milestone-id',
+					'5'
+				),
+			/--milestone-id.*milestoneId can't be combined with planId/
+		)
+		await expectValidationError(
+			() =>
+				runCommand(
+					'--project-code',
+					'PRJ',
+					'--body',
+					JSON.stringify({ runId: 42, title: 'Clone', planId: 3, description: 'Nightly' })
+				),
+			/description can't be combined with planId/
+		)
+	})
 })
 
 test('clones a run on live server', { tags: ['live'] }, async ({ project }) => {
@@ -127,4 +186,32 @@ test('clones a run on live server', { tags: ['live'] }, async ({ project }) => {
 	)
 	expect(cloned).toHaveProperty('id')
 	expect(cloned.id).not.toBe(run.id)
+})
+
+test('clones a run into a test plan on live server', { tags: ['live'] }, async ({ project }) => {
+	const folder = await createFolder(project.code)
+	const tcase = await createTCase(project.code, folder.ids[0][0])
+	const run = await createRun(project.code, [tcase.id])
+	const plan = await createTestPlan(project.code, [tcase.id])
+	const cloned = await runCommand<CloneRunResponse>(
+		'--project-code',
+		project.code,
+		'--run-id',
+		String(run.id),
+		'--title',
+		'Cloned Run',
+		'--plan-id',
+		String(plan.id),
+		'--keep-tcase-assignees'
+	)
+	const details = await runCli<{ planId: number | null }>(
+		'api',
+		'runs',
+		'get',
+		'--project-code',
+		project.code,
+		'--run-id',
+		String(cloned.id)
+	)
+	expect(details.planId).toBe(plan.id)
 })

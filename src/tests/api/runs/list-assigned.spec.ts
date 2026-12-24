@@ -1,5 +1,6 @@
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect } from 'vitest'
+import type { AssignedRun } from '../../../api/runs'
 import type { PaginatedResponse } from '../../../api/schemas'
 import { test, baseURL, token, useMockServer, runCli, expectValidationError } from '../test-helper'
 
@@ -25,6 +26,15 @@ describe('mocked', () => {
 	test('lists the runs assigned to you', async () => {
 		const result = await runCommand()
 		expect(result).toEqual(mockResponse)
+		expect(lastSearchParams!.has('includeTCaseAssignments')).toBe(false)
+	})
+
+	test('passes --include-tcase-assignments', async () => {
+		await runCommand('--include-tcase-assignments')
+		expect(lastSearchParams!.get('includeTCaseAssignments')).toBe('true')
+
+		await runCommand('--include-tcase-assignments', 'false')
+		expect(lastSearchParams!.get('includeTCaseAssignments')).toBe('false')
 	})
 
 	test('passes pagination and sort params', async () => {
@@ -57,4 +67,13 @@ describe('validation errors', () => {
 test('lists the runs assigned to you on live server', { tags: ['live'] }, async () => {
 	const result = await runCommand<PaginatedResponse<{ id: number }>>('--limit', '1')
 	expect(Array.isArray(result.data)).toBe(true)
+
+	const withTCases = await runCommand<PaginatedResponse<AssignedRun>>(
+		'--include-tcase-assignments',
+		'--limit',
+		'1'
+	)
+	for (const run of withTCases.data) {
+		expect(run).toHaveProperty('myStatusCounts')
+	}
 })
