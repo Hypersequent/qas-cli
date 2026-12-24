@@ -2,7 +2,7 @@ import {
 	CreateSharedPreconditionRequestSchema,
 	type ListSharedPreconditionsRequest,
 } from '../../../api/shared-preconditions'
-import { PreconditionItemsSchema } from '../../../api/schemas'
+import { preconditionTextSchema } from '../../../api/schemas'
 import { printJson, apiDocsEpilog } from '../utils'
 import { commonHelp, intIdParam, paginationOptions, projectCodeParam } from './utils'
 import type { ApiEndpointSpec } from '../types'
@@ -126,7 +126,7 @@ const textField = {
 	name: 'text',
 	type: 'string',
 	describe: help.text,
-	schema: CreateSharedPreconditionRequestSchema.shape.text,
+	schema: preconditionTextSchema,
 	yargsOption: { conflicts: 'items' },
 } as const
 
@@ -134,7 +134,7 @@ const itemsField = {
 	name: 'items',
 	type: 'string',
 	describe: help.items,
-	schema: PreconditionItemsSchema,
+	schema: CreateSharedPreconditionRequestSchema.shape.items,
 	jsonParse: true,
 	yargsOption: { conflicts: 'text' },
 } as const

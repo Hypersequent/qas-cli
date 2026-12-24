@@ -59,6 +59,23 @@ describe('mocked', () => {
 		expect(lastRequest).toEqual({ items })
 	})
 
+	test('takes the get output of a precondition with only test data', async ({ project }) => {
+		const body = {
+			title: 'Credentials',
+			text: '',
+			items: [{ text: '', data: [{ type: 'text', data: { value: 'admin' } }] }],
+		}
+		await runCommand(
+			'--project-code',
+			project.code,
+			'--id',
+			'1',
+			'--body',
+			JSON.stringify({ id: 1, version: 1, type: 'shared', ...body })
+		)
+		expect(lastRequest).toEqual(body)
+	})
+
 	testBodyInput(
 		runCommand,
 		() => lastRequest,
@@ -93,6 +110,18 @@ describe('validation errors', () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--id', '1'),
 			/At least one field to update is required/
+		)
+	})
+
+	test.each([
+		['--items', '[]', /--items: items must have at least one item/],
+		['--body', '{"text": "x", "items": []}', /--body\.items: items must have at least one item/],
+		['--text', ' ', /--text: text must not be empty/],
+		['--body', '{"text": " "}', /--body\.text: text must not be empty/],
+	])('rejects an update without content: %s %s', async (flag, value, error) => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--id', '1', flag, value),
+			error
 		)
 	})
 })

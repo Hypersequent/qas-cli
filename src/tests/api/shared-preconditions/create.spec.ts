@@ -68,6 +68,21 @@ describe('mocked', () => {
 		expect(lastRequest).toEqual({ title: 'Checkout ready', items })
 	})
 
+	test('takes the get output of a precondition with only test data', async ({ project }) => {
+		const body = {
+			title: 'Credentials',
+			text: '',
+			items: [{ text: '', data: [{ type: 'text', data: { value: 'admin' } }] }],
+		}
+		await runCommand(
+			'--project-code',
+			project.code,
+			'--body',
+			JSON.stringify({ id: 1, version: 1, type: 'shared', ...body })
+		)
+		expect(lastRequest).toEqual(body)
+	})
+
 	testBodyInput(
 		runCommand,
 		() => lastRequest,
@@ -109,13 +124,10 @@ describe('validation errors', () => {
 			() => runCommand('--project-code', 'PRJ', '--title', 'Logged in'),
 			/text or items is required/
 		)
-		await expectValidationError(
-			() => runCommand('--project-code', 'PRJ', '--title', 'Logged in', '--items', '[]'),
-			/text or items is required/
-		)
 	})
 
 	test.each([
+		['--items', '[]', /--items: items must have at least one item/],
 		['--items', '[{"txt": "Item"}]', /--items\.0: an item must have text or data/],
 		['--text', ' ', /--text: text must not be empty/],
 	])('rejects a precondition without content: %s %s', async (flag, value, error) => {
