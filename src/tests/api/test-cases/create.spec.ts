@@ -298,7 +298,7 @@ describe('mocked', () => {
 			type: 'standalone',
 			folderId: 1,
 			priority: 'high',
-			precondition: { text: 'CLI precondition' },
+			precondition: { items: [{ text: 'CLI precondition' }] },
 		})
 	})
 
@@ -318,6 +318,47 @@ describe('mocked', () => {
 			priority: 'high',
 			precondition: { sharedPreconditionId: 42 },
 		})
+	})
+
+	test('--precondition-items overrides body precondition', async ({ project }) => {
+		const items = [
+			{ text: 'User is logged in', data: [{ type: 'link', data: { value: 'https://a.example' } }] },
+			{ text: 'Cart is empty' },
+		]
+		const body = JSON.stringify({
+			title: 'Test',
+			type: 'standalone',
+			folderId: 1,
+			priority: 'high',
+			precondition: { text: 'Body precondition' },
+		})
+		await runCommand(
+			'--project-code',
+			project.code,
+			'--body',
+			body,
+			'--precondition-items',
+			JSON.stringify(items)
+		)
+		expect(lastRequest).toEqual({
+			title: 'Test',
+			type: 'standalone',
+			folderId: 1,
+			priority: 'high',
+			precondition: { items },
+		})
+	})
+
+	test('sends every precondition field of the body, as the API picks one', async ({ project }) => {
+		const body = {
+			title: 'Test',
+			type: 'standalone',
+			folderId: 1,
+			priority: 'high',
+			precondition: { sharedPreconditionId: 42, items: [{ text: 'Item' }], text: 'Text' },
+		}
+		await runCommand('--project-code', project.code, '--body', JSON.stringify(body))
+		expect(lastRequest).toEqual(body)
 	})
 
 	test('creates a template test case with custom fields', async ({ project }) => {
@@ -580,7 +621,11 @@ describe('validation errors', () => {
 		)
 	})
 
-	test('rejects --precondition-text and --precondition-id together', async () => {
+	test.each([
+		['precondition-text', 'Some text', 'precondition-id', '42'],
+		['precondition-text', 'Some text', 'precondition-items', '[{"text": "Item"}]'],
+		['precondition-items', '[{"text": "Item"}]', 'precondition-id', '42'],
+	])('rejects --%s and --%s together', async (first, firstValue, second, secondValue) => {
 		await expectValidationError(
 			() =>
 				runCommand(
@@ -594,12 +639,25 @@ describe('validation errors', () => {
 					'1',
 					'--priority',
 					'high',
-					'--precondition-text',
-					'Some text',
-					'--precondition-id',
-					'42'
+					`--${first}`,
+					firstValue,
+					`--${second}`,
+					secondValue
 				),
-			/precondition-text and precondition-id are mutually exclusive/
+			new RegExp(`${first} and ${second} are mutually exclusive`)
+		)
+	})
+
+	test('rejects a precondition without any field', async () => {
+		await expectValidationError(
+			() =>
+				runCommand(
+					'--project-code',
+					'PRJ',
+					'--body',
+					'{"title": "Test", "type": "standalone", "folderId": 1, "priority": "high", "precondition": {}}'
+				),
+			/precondition requires sharedPreconditionId, items or text/
 		)
 	})
 

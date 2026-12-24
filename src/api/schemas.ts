@@ -110,6 +110,21 @@ export const linkSchema = z.object({
 		.refine(maxChars(255), 'text must be at most 255 characters'),
 	url: httpUrlSchema,
 })
+export const preconditionTextSchema = z.string().regex(/\S/, 'text must not be empty')
+// The API checks each data item's shape; an item sent without data loses its test data.
+// Items without content are rejected, as the API drops them: a misspelled key would lose the item.
+export const PreconditionItemsSchema = z.array(
+	z
+		.object({
+			text: z.string().optional(),
+			data: z.array(z.unknown()).max(20, 'data must have at most 20 items').optional(),
+		})
+		.refine((item) => !!item.text?.trim() || !!item.data?.length, 'an item must have text or data')
+)
+export interface PreconditionItem {
+	text: string
+	data?: unknown[]
+}
 export const priorityEnum = z.enum(['low', 'medium', 'high'])
 export const resultStatusEnum = z.enum([
 	'passed',

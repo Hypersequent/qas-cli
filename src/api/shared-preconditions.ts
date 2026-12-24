@@ -2,9 +2,11 @@ import { z } from 'zod'
 import {
 	MessageResponse,
 	PaginatedResponse,
+	PreconditionItemsSchema,
 	ResourceId,
 	maxChars,
 	paginationParams,
+	type PreconditionItem,
 	validateRequest,
 } from './schemas'
 import { appendSearchParams, jsonResponse, withJson } from './utils'
@@ -15,7 +17,9 @@ export interface SharedPrecondition {
 	projectId?: string
 	version?: number
 	type?: string
+	/** @deprecated The text of all items joined. */
 	text?: string
+	items: PreconditionItem[]
 	isLatest?: boolean
 	createdAt?: string
 	updatedAt?: string
@@ -34,19 +38,36 @@ const preconditionTitleSchema = z
 	.min(1, 'title must not be empty')
 	.refine(maxChars(255), 'title must be at most 255 characters')
 
-const preconditionTextSchema = z.string().min(1, 'text must not be empty')
+// The API takes an empty list as omitted: it would change nothing, or fall back to text.
+const sharedPreconditionItemsSchema = PreconditionItemsSchema.min(
+	1,
+	'items must have at least one item'
+)
 
-export const CreateSharedPreconditionRequestSchema = z.object({
-	title: preconditionTitleSchema,
-	text: preconditionTextSchema,
-})
+// The API uses text, as a single item, only when it gets no items. Blank text is fine next to
+// items: `get` prints it when they hold only test data.
+const isTextUsable = (req: { text?: string; items?: unknown[] }) =>
+	req.items !== undefined || req.text === undefined || !!req.text.trim()
+const blankTextError = { path: ['text'], error: 'text must not be empty' }
+
+export const CreateSharedPreconditionRequestSchema = z
+	.object({
+		title: preconditionTitleSchema,
+		text: z.string().optional(),
+		items: sharedPreconditionItemsSchema.optional(),
+	})
+	.refine(isTextUsable, blankTextError)
+	.refine((req) => req.text !== undefined || req.items !== undefined, 'text or items is required')
 
 export type CreateSharedPreconditionRequest = z.infer<typeof CreateSharedPreconditionRequestSchema>
 
-export const UpdateSharedPreconditionRequestSchema = z.object({
-	title: preconditionTitleSchema.optional(),
-	text: preconditionTextSchema.optional(),
-})
+export const UpdateSharedPreconditionRequestSchema = z
+	.object({
+		title: preconditionTitleSchema.optional(),
+		text: z.string().optional(),
+		items: sharedPreconditionItemsSchema.optional(),
+	})
+	.refine(isTextUsable, blankTextError)
 
 export type UpdateSharedPreconditionRequest = z.infer<typeof UpdateSharedPreconditionRequestSchema>
 
