@@ -39,7 +39,7 @@ vi.mock('node:os', async () => {
 const home = (...parts: string[]) => join(mockState.testHomeDir, ...parts)
 const sharedDir = () => home('.agents', 'skills', 'qas-cli')
 const claudeDir = () => home('.claude', 'skills', 'qas-cli')
-const kiroDir = () => home('.kiro', 'skills', 'qas-cli')
+const continueDir = () => home('.continue', 'skills', 'qas-cli')
 
 function writeSkill(dir: string, version: string) {
 	mkdirSync(dir, { recursive: true })
@@ -52,12 +52,12 @@ function writeSkill(dir: string, version: string) {
 const isLinkToShared = (dir: string) =>
 	lstatSync(dir).isSymbolicLink() && realpathSync(dir) === realpathSync(sharedDir())
 
-/** Gives Windsurf a skills directory that is itself a link to ~/.agents/skills */
-function linkWindsurfSkillsToShared(): string {
+/** Makes an agent's skills directory itself a link to ~/.agents/skills */
+function linkSkillsDirToShared(...configDir: string[]): string {
 	mkdirSync(home('.agents', 'skills'), { recursive: true })
-	mkdirSync(home('.codeium', 'windsurf'), { recursive: true })
-	symlinkSync(home('.agents', 'skills'), home('.codeium', 'windsurf', 'skills'))
-	return home('.codeium', 'windsurf', 'skills', 'qas-cli')
+	mkdirSync(home(...configDir), { recursive: true })
+	symlinkSync(home('.agents', 'skills'), home(...configDir, 'skills'))
+	return home(...configDir, 'skills', 'qas-cli')
 }
 
 let log: ReturnType<typeof vi.spyOn>
@@ -77,6 +77,7 @@ beforeEach(() => {
 	vi.stubEnv('CODEX_HOME', '')
 	vi.stubEnv('XDG_CONFIG_HOME', '')
 	vi.stubEnv('VIBE_HOME', '')
+	vi.stubEnv('QWEN_HOME', '')
 	vi.stubEnv('APPDATA', '')
 	vi.stubEnv('FLATPAK_XDG_CONFIG_HOME', '')
 	log = vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -102,25 +103,32 @@ describe('agent skill', () => {
 	test('install writes the shared copy and links detected agents to it', async () => {
 		mkdirSync(home('.claude'))
 		mkdirSync(home('.codex'))
-		mkdirSync(home('.cursor'))
-		writeSkill(kiroDir(), '0.1.0')
-		// A folder of the user's own
-		mkdirSync(home('.augment', 'skills', 'qas-cli'), { recursive: true })
-		writeFileSync(home('.augment', 'skills', 'qas-cli', 'notes.md'), 'mine')
-		// A link of the user's to another skill using the name
-		mkdirSync(home('other-skill'))
-		writeFileSync(home('other-skill', 'SKILL.md'), '---\nname: other\n---\n')
-		mkdirSync(home('.roo', 'skills'), { recursive: true })
-		symlinkSync(home('other-skill'), home('.roo', 'skills', 'qas-cli'))
-		// An older copy with files of the user's next to it
-		const junie = home('.junie', 'skills', 'qas-cli')
-		writeSkill(junie, '0.1.0')
-		writeFileSync(join(junie, 'notes.md'), 'mine')
-		const windsurf = linkWindsurfSkillsToShared()
-		mkdirSync(home('.gemini', 'antigravity-cli'), { recursive: true })
-		// Left by earlier `npx skills add -g` installs
-		mkdirSync(home('.cursor', 'skills'))
-		symlinkSync(sharedDir(), home('.cursor', 'skills', 'qas-cli'))
+		mkdirSync(home('.gemini', 'antigravity-ide'), { recursive: true })
+		writeSkill(continueDir(), '0.1.0')
+		const trae = linkSkillsDirToShared('.trae')
+		const windsurfLegacy = linkSkillsDirToShared('.codeium', 'windsurf')
+		// Left by earlier installs, before these agents read ~/.agents/skills
+		const oldSkillsDirs = [
+			['.cursor'],
+			['.gemini', 'antigravity-cli'],
+			['.cline'],
+			['.kilocode'],
+			['.openhands'],
+			['.config', 'crush'],
+			['.vibe'],
+			['.rovodev'],
+			['.config', 'devin'],
+			['.kiro'],
+			['.roo'],
+			['.config', 'goose'],
+			['.junie'],
+			['.qwen'],
+			['.augment'],
+		].map((configDir) => home(...configDir, 'skills'))
+		for (const dir of oldSkillsDirs) {
+			mkdirSync(dir, { recursive: true })
+			symlinkSync(sharedDir(), join(dir, 'qas-cli'))
+		}
 		mkdirSync(home('.config', 'amp'), { recursive: true })
 		const ampLegacy = home('.config', 'agents', 'skills', 'qas-cli')
 		writeSkill(ampLegacy, '0.1.0')
@@ -130,9 +138,6 @@ describe('agent skill', () => {
 		// Copilot's old directory shared with Claude Code, which install creates before reaching Copilot
 		mkdirSync(home('.copilot'))
 		symlinkSync(home('.claude', 'skills'), home('.copilot', 'skills'))
-		// A file of the user's at the skill's path
-		mkdirSync(home('.continue', 'skills'), { recursive: true })
-		writeFileSync(home('.continue', 'skills', 'qas-cli'), 'mine')
 
 		await run(['skill', 'install'])
 
@@ -140,44 +145,67 @@ describe('agent skill', () => {
 		// Also survives the cleanup of Copilot's old directory, which leads to it
 		expect(isLinkToShared(claudeDir())).toBe(true)
 		// An older copy is replaced by a link
-		expect(isLinkToShared(kiroDir())).toBe(true)
+		expect(isLinkToShared(continueDir())).toBe(true)
 		expect(isLinkToShared(home('.gemini', 'config', 'skills', 'qas-cli'))).toBe(true)
-		// Cursor reads ~/.agents/skills, so a link of its own would load the skill twice
-		expect(readdirSync(home('.cursor', 'skills'))).toEqual([])
+		// These agents read ~/.agents/skills, so a link of their own would load the skill twice
+		for (const dir of oldSkillsDirs) {
+			expect(readdirSync(dir), dir).toEqual([])
+		}
 		// Amp would load the old copy before the shared one
 		expect(existsSync(ampLegacy)).toBe(false)
 		expect(readFileSync(join(geminiLegacy, 'SKILL.md'), 'utf-8')).toContain('name: other')
-		expect(readFileSync(home('.continue', 'skills', 'qas-cli'), 'utf-8')).toBe('mine')
-		expect(output(log)).toContain('Continue: skipped')
-		expect(existsSync(home('.trae'))).toBe(false)
-		expect(readFileSync(home('.augment', 'skills', 'qas-cli', 'notes.md'), 'utf-8')).toBe('mine')
-		expect(existsSync(home('.augment', 'skills', 'qas-cli', 'SKILL.md'))).toBe(false)
-		expect(output(log)).toContain(
-			'Augment: skipped, ~/.augment/skills/qas-cli holds files that are not part of the skill'
-		)
-		expect(realpathSync(home('.roo', 'skills', 'qas-cli'))).toBe(realpathSync(home('other-skill')))
-		expect(output(log)).toContain('Roo Code: skipped')
-		// Updated in place rather than replaced by a link
-		expect(lstatSync(junie).isSymbolicLink()).toBe(false)
-		expect(readSkillVersion(junie)).toBe(CLI_VERSION)
-		expect(readFileSync(join(junie, 'notes.md'), 'utf-8')).toBe('mine')
-		expect(output(log)).toContain('Junie: ~/.junie/skills/qas-cli\n')
-		// The shared copy survives, reached through Windsurf's own link
-		expect(readSkillVersion(windsurf)).toBe(CLI_VERSION)
-		expect(output(log)).toContain(
-			'Windsurf: ~/.codeium/windsurf/skills/qas-cli -> ~/.agents/skills/qas-cli'
-		)
+		// The shared copy survives, reached through the agents' own links
+		expect(readSkillVersion(trae)).toBe(CLI_VERSION)
+		expect(readSkillVersion(windsurfLegacy)).toBe(CLI_VERSION)
+		expect(output(log)).toContain('Trae: ~/.trae/skills/qas-cli -> ~/.agents/skills/qas-cli')
+		expect(output(log)).toContain('Windsurf: ~/.agents/skills/qas-cli\n')
 		expect(output(log)).toContain('Claude Code')
-		expect(output(log)).toContain('Codex')
 		expect(output(log)).toContain(
-			'Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode, Amp, Cline, Zed, Warp, Droid, Kilo Code and other agents that read ~/.agents/skills load it from there too.'
+			'Codex, Cursor, Gemini CLI, Antigravity CLI, GitHub Copilot, OpenCode, Windsurf, Amp, Cline, Zed, Warp, Droid, Kilo Code, OpenHands, Crush, Mistral Vibe, Rovo Dev, Devin for Terminal, Kiro CLI, Roo Code, Goose, Junie, Qwen Code, Augment and other agents that read ~/.agents/skills load it from there too.'
 		)
 	})
 
-	test('install --agent targets agents that are not detected', async () => {
-		await run(['skill', 'install', '--agent', 'qwen-code'])
+	test("install keeps the user's own files at an agent's path", async () => {
+		// A folder of the user's own
+		mkdirSync(claudeDir(), { recursive: true })
+		writeFileSync(join(claudeDir(), 'notes.md'), 'mine')
+		// A link of the user's to another skill using the name
+		mkdirSync(home('other-skill'))
+		writeFileSync(home('other-skill', 'SKILL.md'), '---\nname: other\n---\n')
+		const antigravity = home('.gemini', 'config', 'skills', 'qas-cli')
+		mkdirSync(home('.gemini', 'config', 'skills'), { recursive: true })
+		symlinkSync(home('other-skill'), antigravity)
+		// A file of the user's at the skill's path
+		mkdirSync(home('.continue', 'skills'), { recursive: true })
+		writeFileSync(continueDir(), 'mine')
+		// An older copy with files of the user's next to it
+		const trae = home('.trae', 'skills', 'qas-cli')
+		writeSkill(trae, '0.1.0')
+		writeFileSync(join(trae, 'notes.md'), 'mine')
 
-		expect(isLinkToShared(home('.qwen', 'skills', 'qas-cli'))).toBe(true)
+		await run(['skill', 'install'])
+
+		expect(readSkillVersion(sharedDir())).toBe(CLI_VERSION)
+		expect(readdirSync(claudeDir())).toEqual(['notes.md'])
+		expect(readFileSync(join(claudeDir(), 'notes.md'), 'utf-8')).toBe('mine')
+		expect(output(log)).toContain(
+			'Claude Code: skipped, ~/.claude/skills/qas-cli holds files that are not part of the skill'
+		)
+		expect(realpathSync(antigravity)).toBe(realpathSync(home('other-skill')))
+		expect(output(log)).toContain('Antigravity: skipped')
+		expect(readFileSync(continueDir(), 'utf-8')).toBe('mine')
+		expect(output(log)).toContain('Continue: skipped')
+		// Updated in place rather than replaced by a link
+		expect(lstatSync(trae).isSymbolicLink()).toBe(false)
+		expect(readSkillVersion(trae)).toBe(CLI_VERSION)
+		expect(readFileSync(join(trae, 'notes.md'), 'utf-8')).toBe('mine')
+		expect(output(log)).toContain('Trae: ~/.trae/skills/qas-cli\n')
+	})
+
+	test('install --agent targets agents that are not detected', async () => {
+		await run(['skill', 'install', '--agent', 'trae'])
+
+		expect(isLinkToShared(home('.trae', 'skills', 'qas-cli'))).toBe(true)
 		expect(existsSync(home('.claude'))).toBe(false)
 
 		// A bare --agent would otherwise install for every detected agent
@@ -207,32 +235,37 @@ describe('agent skill', () => {
 	test('status reports the installed version for each agent', async () => {
 		mkdirSync(home('.claude'))
 		await run(['skill', 'install'])
-		writeSkill(kiroDir(), '0.1.0')
-		mkdirSync(home('.qwen'))
-		// Detected through its legacy config directory
+		writeSkill(continueDir(), '0.1.0')
+		mkdirSync(home('.trae'))
+		// Detected through another of its config directories
 		mkdirSync(home('.kilocode'))
+		mkdirSync(home('.rovo'))
+		vi.stubEnv('QWEN_HOME', '~/qwen-home')
+		mkdirSync(home('qwen-home'))
 		log.mockClear()
 
 		await run(['skill', 'status'])
 
 		const lines = output(log).split('\n')
 		expect(lines.find((line) => line.includes('Claude Code'))).toContain(`v${CLI_VERSION}`)
-		expect(lines.find((line) => line.includes('Kiro CLI'))).toContain('v0.1.0 (outdated)')
-		expect(lines.find((line) => line.includes('Qwen Code'))).toContain('not installed')
-		expect(lines.find((line) => line.includes('Kilo Code'))).toMatch(
-			new RegExp(`v${CLI_VERSION.replaceAll('.', '\\.')}\\s+~/\\.agents/skills/qas-cli`)
-		)
+		expect(lines.find((line) => line.includes('Continue'))).toContain('v0.1.0 (outdated)')
+		expect(lines.find((line) => line.includes('Trae'))).toContain('not installed')
+		for (const name of ['Kilo Code', 'Rovo Dev', 'Qwen Code']) {
+			expect(lines.find((line) => line.includes(name))).toMatch(
+				new RegExp(`v${CLI_VERSION.replaceAll('.', '\\.')}\\s+~/\\.agents/skills/qas-cli`)
+			)
+		}
 		expect(output(log)).not.toContain('Codex')
 	})
 
 	test('refresh updates older copies and leaves links elsewhere alone', () => {
 		writeSkill(sharedDir(), '0.1.0')
-		writeSkill(kiroDir(), '0.1.0')
+		writeSkill(continueDir(), '0.1.0')
 		const checkout = home('checkout', 'skills', 'qas-cli')
 		writeSkill(checkout, '0.1.0')
 		mkdirSync(home('.claude', 'skills'), { recursive: true })
 		symlinkSync(checkout, claudeDir())
-		const windsurf = linkWindsurfSkillsToShared()
+		const trae = linkSkillsDirToShared('.trae')
 		// An old copy from an earlier `npx skills add -g`, which Droid may still load
 		const droidLegacy = home('.factory', 'skills', 'qas-cli')
 		writeSkill(droidLegacy, '0.1.0')
@@ -240,9 +273,9 @@ describe('agent skill', () => {
 		refreshAgentSkill()
 
 		expect(readSkillVersion(sharedDir())).toBe(CLI_VERSION)
-		expect(readSkillVersion(kiroDir())).toBe(CLI_VERSION)
+		expect(readSkillVersion(continueDir())).toBe(CLI_VERSION)
 		expect(readSkillVersion(droidLegacy)).toBe(CLI_VERSION)
-		expect(readSkillVersion(windsurf)).toBe(CLI_VERSION)
+		expect(readSkillVersion(trae)).toBe(CLI_VERSION)
 		expect(readSkillVersion(checkout)).toBe('0.1.0')
 		expect(output(err)).toContain(`Updated the QA Sphere agent skill to v${CLI_VERSION}`)
 
@@ -294,7 +327,7 @@ describe('agent skill', () => {
 	test('a failed refresh still updates other copies and warns at most once a day', () => {
 		writeSkill(sharedDir(), '0.1.0')
 		writeSkill(claudeDir(), '0.1.0')
-		writeSkill(kiroDir(), '0.1.0')
+		writeSkill(continueDir(), '0.1.0')
 		// Fails the write for every user and OS, unlike a read-only directory
 		mkdirSync(join(sharedDir(), `SKILL.md.${process.pid}.tmp`))
 		// Fails the rename of Claude Code's copy, as Windows does while another process has SKILL.md open
@@ -308,7 +341,7 @@ describe('agent skill', () => {
 		symlinkSync(home('victim'), markerPath)
 
 		refreshAgentSkill()
-		expect(readSkillVersion(kiroDir())).toBe(CLI_VERSION)
+		expect(readSkillVersion(continueDir())).toBe(CLI_VERSION)
 		expect(readSkillVersion(claudeDir())).toBe('0.1.0')
 		expect(readdirSync(claudeDir())).toEqual(['SKILL.md'])
 		expect(output(err)).toContain(`Updated the QA Sphere agent skill to v${CLI_VERSION}`)
@@ -345,11 +378,12 @@ describe('agent skill', () => {
 	test('uninstall removes the shared copy and every agent link or copy, and nothing else', async () => {
 		mkdirSync(home('.claude'))
 		mkdirSync(home('.codex'))
-		linkWindsurfSkillsToShared()
+		linkSkillsDirToShared('.codeium', 'windsurf')
 		await run(['skill', 'install'])
-		await run(['skill', 'install', '--agent', 'qwen-code'])
-		writeSkill(kiroDir(), '0.1.0')
-		writeFileSync(join(kiroDir(), 'SKILL.md.12345.tmp'), '')
+		expect(existsSync(home('.trae'))).toBe(false)
+		await run(['skill', 'install', '--agent', 'trae'])
+		writeSkill(continueDir(), '0.1.0')
+		writeFileSync(join(continueDir(), 'SKILL.md.12345.tmp'), '')
 		const roo = home('.roo', 'skills', 'qas-cli')
 		mkdirSync(roo, { recursive: true })
 		writeFileSync(join(roo, 'SKILL.md'), '---\nname: another-skill\n---\n')
@@ -380,9 +414,9 @@ describe('agent skill', () => {
 			lstatSync(home('.codex', 'skills', 'qas-cli'), { throwIfNoEntry: false })
 		).toBeUndefined()
 		expect(existsSync(ampLegacy)).toBe(false)
-		expect(existsSync(kiroDir())).toBe(false)
-		// Install created these, and leaving them would keep Qwen Code detected
-		expect(existsSync(home('.qwen'))).toBe(false)
+		expect(existsSync(continueDir())).toBe(false)
+		// Install created these, and leaving them would keep Trae detected
+		expect(existsSync(home('.trae'))).toBe(false)
 		expect(existsSync(join(roo, 'SKILL.md'))).toBe(true)
 		expect(realpathSync(home('.augment', 'skills', 'qas-cli'))).toBe(
 			realpathSync(home('other-skill'))
