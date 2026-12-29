@@ -138,14 +138,24 @@ test('updates a shared precondition on live server', { tags: ['live'] }, async (
 		'--text',
 		'<p>Logged in</p>'
 	)
-	const result = await runCommand<SharedPrecondition>(
-		'--project-code',
-		project.code,
-		'--id',
-		String(created.id),
-		'--text',
-		'<p>Logged out</p>'
-	)
+	const target = ['--project-code', project.code, '--id', String(created.id)]
+	const result = await runCommand<SharedPrecondition>(...target, '--text', '<p>Logged out</p>')
 	expect(result.id).toBe(created.id)
 	expect(result.text).toBe('<p>Logged out</p>')
+
+	// Sent back, the joined text that get prints must not replace the items
+	const items = [
+		{ text: '<p>Logged in</p>', data: [{ type: 'text', data: { value: 'admin' } }] },
+		{ text: '<p>Cart is empty</p>' },
+	]
+	await runCommand(...target, '--items', JSON.stringify(items))
+	const printed = await runCli<SharedPrecondition>('api', 'shared-preconditions', 'get', ...target)
+	const title = `${created.title} edited`
+	const edited = await runCommand<SharedPrecondition>(
+		...target,
+		'--body',
+		JSON.stringify({ ...printed, title })
+	)
+	expect(edited.title).toBe(title)
+	expect(edited.items).toEqual(items)
 })

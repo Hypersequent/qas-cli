@@ -57,7 +57,10 @@ export const CreateSharedPreconditionRequestSchema = z
 		items: sharedPreconditionItemsSchema.optional(),
 	})
 	.refine(isTextUsable, blankTextError)
-	.refine((req) => req.text !== undefined || req.items !== undefined, 'text or items is required')
+	.refine((req) => req.text !== undefined || req.items !== undefined, {
+		path: ['items'],
+		error: 'text or items is required',
+	})
 
 export type CreateSharedPreconditionRequest = z.infer<typeof CreateSharedPreconditionRequestSchema>
 

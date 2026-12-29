@@ -52,7 +52,7 @@ const help = {
 	'precondition-text':
 		'Precondition text (supports HTML), stored as a single item. Mutually exclusive with --precondition-items and --precondition-id.',
 	'precondition-items':
-		'JSON array of precondition items, each with "text" (supports HTML) and optional test "data". On update it replaces the current items, so send each item\'s data to keep it. Mutually exclusive with --precondition-text and --precondition-id.\nExample: \'[{"text": "The user is logged in"}, {"text": "The cart is empty"}]\'',
+		'JSON array of precondition items, each with "text" (supports HTML) and optional test "data". On update it replaces the current items, so send each item\'s data to keep it; \'[]\' clears the precondition. Mutually exclusive with --precondition-text and --precondition-id.\nExample: \'[{"text": "The user is logged in"}, {"text": "The cart is empty"}]\'',
 	'precondition-id':
 		'Shared precondition ID. Mutually exclusive with --precondition-text and --precondition-items.',
 	tags: 'Comma-separated tag names (e.g., "smoke,regression"). On update, --tags "" clears all tags.',
@@ -327,6 +327,34 @@ const tcaseIdsField: ApiFieldSpec = {
 	schema: tcaseRefListSchema,
 }
 
+const preconditionFields: ApiFieldSpec[] = [
+	{
+		name: 'precondition-text',
+		type: 'string',
+		describe: help['precondition-text'],
+		schema: preconditionTextSchema,
+		bodyKey: 'precondition',
+		yargsOption: { conflicts: ['precondition-items', 'precondition-id'] },
+	},
+	{
+		name: 'precondition-items',
+		type: 'string',
+		describe: help['precondition-items'],
+		schema: PreconditionItemsSchema,
+		jsonParse: true,
+		bodyKey: 'precondition',
+		yargsOption: { conflicts: ['precondition-text', 'precondition-id'] },
+	},
+	{
+		name: 'precondition-id',
+		type: 'number',
+		describe: help['precondition-id'],
+		schema: z.number().int().positive(),
+		bodyKey: 'precondition',
+		yargsOption: { conflicts: ['precondition-text', 'precondition-items'] },
+	},
+]
+
 function transformTCaseFields(fields: Record<string, unknown>): Record<string, unknown> {
 	const result = kebabToCamelCaseKeys(fields)
 
@@ -549,31 +577,7 @@ const tcaseCreate: ApiEndpointSpec = {
 			describe: help.priority,
 			choices: ['low', 'medium', 'high'] as const,
 		},
-		{
-			name: 'precondition-text',
-			type: 'string',
-			describe: help['precondition-text'],
-			schema: preconditionTextSchema,
-			bodyKey: 'precondition',
-			yargsOption: { conflicts: ['precondition-items', 'precondition-id'] },
-		},
-		{
-			name: 'precondition-items',
-			type: 'string',
-			describe: help['precondition-items'],
-			schema: PreconditionItemsSchema,
-			jsonParse: true,
-			bodyKey: 'precondition',
-			yargsOption: { conflicts: ['precondition-text', 'precondition-id'] },
-		},
-		{
-			name: 'precondition-id',
-			type: 'number',
-			describe: help['precondition-id'],
-			schema: z.number().int().positive(),
-			bodyKey: 'precondition',
-			yargsOption: { conflicts: ['precondition-text', 'precondition-items'] },
-		},
+		...preconditionFields,
 		{ name: 'tags', type: 'string', describe: help.tags },
 		{ name: 'is-draft', type: 'boolean', describe: help['is-draft'] },
 		{
@@ -697,31 +701,7 @@ const tcaseUpdate: ApiEndpointSpec = {
 			describe: help.priority,
 			choices: ['low', 'medium', 'high'] as const,
 		},
-		{
-			name: 'precondition-text',
-			type: 'string',
-			describe: help['precondition-text'],
-			schema: preconditionTextSchema,
-			bodyKey: 'precondition',
-			yargsOption: { conflicts: ['precondition-items', 'precondition-id'] },
-		},
-		{
-			name: 'precondition-items',
-			type: 'string',
-			describe: help['precondition-items'],
-			schema: PreconditionItemsSchema,
-			jsonParse: true,
-			bodyKey: 'precondition',
-			yargsOption: { conflicts: ['precondition-text', 'precondition-id'] },
-		},
-		{
-			name: 'precondition-id',
-			type: 'number',
-			describe: help['precondition-id'],
-			schema: z.number().int().positive(),
-			bodyKey: 'precondition',
-			yargsOption: { conflicts: ['precondition-text', 'precondition-items'] },
-		},
+		...preconditionFields,
 		{ name: 'tags', type: 'string', describe: help.tags },
 		{ name: 'is-draft', type: 'boolean', describe: help['update-is-draft'] },
 		{

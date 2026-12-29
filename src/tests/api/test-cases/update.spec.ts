@@ -57,6 +57,7 @@ describe('mocked', () => {
 	})
 
 	test('takes the test case get prints', async () => {
+		const items = [{ text: '', data: [{ type: 'text', data: { value: 'admin' } }] }]
 		const tcase = {
 			id: 'tc1',
 			seq: 4,
@@ -64,7 +65,7 @@ describe('mocked', () => {
 			title: 'Login',
 			files: null,
 			links: null,
-			precondition: { id: 3, version: 1, type: 'standalone', text: 'Logged in' },
+			precondition: { id: 3, version: 1, type: 'standalone', text: '', items },
 			steps: [{ id: 9, version: 1, type: 'standalone', description: 'Click', expected: 'Opens' }],
 		}
 		await runCommand('--project-code', 'PRJ', '--tcase-id', 'tc1', '--body', JSON.stringify(tcase))
@@ -72,7 +73,7 @@ describe('mocked', () => {
 			title: 'Login',
 			files: null,
 			links: null,
-			precondition: { text: 'Logged in' },
+			precondition: { text: '', items },
 			steps: [{ description: 'Click', expected: 'Opens' }],
 		})
 	})

@@ -122,7 +122,11 @@ describe('validation errors', () => {
 	test('requires text or items', async () => {
 		await expectValidationError(
 			() => runCommand('--project-code', 'PRJ', '--title', 'Logged in'),
-			/text or items is required/
+			/--items: text or items is required/
+		)
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--body', '{"title": "Logged in"}'),
+			/--body\.items: text or items is required/
 		)
 	})
 
