@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 QAS CLI (`qas-cli`) is a Node.js CLI tool for uploading test automation results (JUnit XML / Playwright JSON / Allure results directories) to [QA Sphere](https://qasphere.com/). It matches test case references (e.g., `PRJ-123` markers or Allure TMS links) to QA Sphere test cases, creates or reuses test runs, and uploads results with optional attachments.
 
+For releases, follow the [release skill](.agents/skills/release/SKILL.md).
+
 ## Commands
 
 This project uses **pnpm** (declared via the `packageManager` field in `package.json`; run `corepack enable` to use it automatically).
