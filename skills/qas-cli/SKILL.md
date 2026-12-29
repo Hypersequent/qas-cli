@@ -3,7 +3,7 @@ name: qas-cli
 description: CLI tool for uploading JUnit XML, Playwright JSON, and Allure test results to QA Sphere, and accessing the full QA Sphere public API (projects, runs, test cases, results, folders, milestones, tags, and more).
 metadata:
   author: Hypersequent
-  version: '0.11.0'
+  version: '0.12.0'
 ---
 
 # qas-cli

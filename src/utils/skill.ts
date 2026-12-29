@@ -13,7 +13,7 @@ import {
 	writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { gt, lt, valid } from 'semver'
 import { CLI_VERSION, PACKAGE_ROOT } from './version'
 
@@ -69,6 +69,12 @@ const sharedSkillsDir = (): string => join(homedir(), '.agents', 'skills')
 const xdgConfigHome = (): string =>
 	process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), '.config')
 
+// Qwen Code resolves QWEN_HOME against the working directory and expands only a leading ~
+function qwenConfigHome(): string {
+	const dir = process.env.QWEN_HOME
+	return dir ? resolve(dir.replace(/^~(?=$|[/\\])/, () => homedir())) : join(homedir(), '.qwen')
+}
+
 // Mirrors the global installs and detection of vercel-labs/skills (src/agents/definitions.ts), so
 // installs made here and with `npx skills add -g` share one layout and replace each other cleanly.
 // Agents that read ~/.agents/skills (upstream's readsCanonicalGlobally) get no directory of their
@@ -102,20 +108,23 @@ export function getAgents(): Agent[] {
 		sharedAgent('cursor', 'Cursor', join(home, '.cursor')),
 		sharedAgent('gemini-cli', 'Gemini CLI', join(home, '.gemini')),
 		{
-			// Upstream lists the IDE and the Antigravity CLI separately, but both read this directory
 			...agent('antigravity', 'Antigravity', join(home, '.gemini', 'antigravity')),
-			configDirs: [join(home, '.gemini', 'antigravity'), join(home, '.gemini', 'antigravity-cli')],
-			skillsDir: join(home, '.gemini', 'config', 'skills'),
-			legacySkillsDirs: [
-				join(home, '.gemini', 'antigravity', 'skills'),
-				join(home, '.gemini', 'antigravity-cli', 'skills'),
+			configDirs: [
+				join(home, '.gemini', 'antigravity'),
+				join(home, '.gemini', 'antigravity-ide'),
+				join(home, '.gemini', 'config', 'skills'),
+				join(home, '.gemini', 'config', 'config.json'),
 			],
+			skillsDir: join(home, '.gemini', 'config', 'skills'),
+			legacySkillsDirs: [join(home, '.gemini', 'antigravity', 'skills')],
 		},
+		// Its other old directory, ~/.gemini/config/skills, is the one Antigravity uses
+		sharedAgent('antigravity-cli', 'Antigravity CLI', join(home, '.gemini', 'antigravity-cli')),
 		sharedAgent('github-copilot', 'GitHub Copilot', join(home, '.copilot')),
 		sharedAgent('opencode', 'OpenCode', join(configHome, 'opencode')),
-		agent('windsurf', 'Windsurf', join(home, '.codeium', 'windsurf')),
+		sharedAgent('windsurf', 'Windsurf', join(home, '.codeium', 'windsurf')),
 		sharedAgent('amp', 'Amp', join(configHome, 'amp'), join(configHome, 'agents', 'skills')),
-		agent('cline', 'Cline', join(home, '.cline'), shared),
+		sharedAgent('cline', 'Cline', join(home, '.cline')),
 		{
 			...agent('zed', 'Zed', join(configHome, 'zed'), shared),
 			// Zed's config directory on Windows and under Flatpak
@@ -131,20 +140,25 @@ export function getAgents(): Agent[] {
 			...sharedAgent('kilo', 'Kilo Code', join(home, '.kilo')),
 			// ~/.kilocode is Kilo Code's legacy config directory
 			configDirs: [join(home, '.kilo'), join(home, '.kilocode')],
+			legacySkillsDirs: [join(home, '.kilo', 'skills'), join(home, '.kilocode', 'skills')],
 		},
 		agent('continue', 'Continue', join(home, '.continue')),
-		agent('openhands', 'OpenHands', join(home, '.openhands')),
+		sharedAgent('openhands', 'OpenHands', join(home, '.openhands')),
 		// Crush ignores XDG_CONFIG_HOME
-		agent('crush', 'Crush', join(home, '.config', 'crush')),
-		agent('mistral-vibe', 'Mistral Vibe', vibeHome),
-		agent('rovodev', 'Rovo Dev', join(home, '.rovodev')),
-		agent('devin', 'Devin for Terminal', join(configHome, 'devin')),
-		agent('kiro-cli', 'Kiro CLI', join(home, '.kiro')),
-		agent('roo', 'Roo Code', join(home, '.roo')),
-		agent('goose', 'Goose', join(configHome, 'goose')),
-		agent('junie', 'Junie', join(home, '.junie')),
-		agent('qwen-code', 'Qwen Code', join(home, '.qwen')),
-		agent('augment', 'Augment', join(home, '.augment')),
+		sharedAgent('crush', 'Crush', join(home, '.config', 'crush')),
+		sharedAgent('mistral-vibe', 'Mistral Vibe', vibeHome),
+		{
+			...sharedAgent('rovodev', 'Rovo Dev', join(home, '.rovodev')),
+			// ~/.rovo is the Rovo CLI's, ~/.rovodev the older `acli rovodev`'s
+			configDirs: [join(home, '.rovo'), join(home, '.rovodev')],
+		},
+		sharedAgent('devin', 'Devin for Terminal', join(configHome, 'devin')),
+		sharedAgent('kiro-cli', 'Kiro CLI', join(home, '.kiro')),
+		sharedAgent('roo', 'Roo Code', join(home, '.roo')),
+		sharedAgent('goose', 'Goose', join(configHome, 'goose')),
+		sharedAgent('junie', 'Junie', join(home, '.junie')),
+		sharedAgent('qwen-code', 'Qwen Code', qwenConfigHome()),
+		sharedAgent('augment', 'Augment', join(home, '.augment')),
 		agent('trae', 'Trae', join(home, '.trae')),
 	]
 }

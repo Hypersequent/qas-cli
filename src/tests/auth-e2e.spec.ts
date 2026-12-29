@@ -200,6 +200,7 @@ beforeEach(() => {
 	vi.stubEnv('CODEX_HOME', '')
 	vi.stubEnv('XDG_CONFIG_HOME', '')
 	vi.stubEnv('VIBE_HOME', '')
+	vi.stubEnv('QWEN_HOME', '')
 	vi.stubEnv('APPDATA', '')
 	vi.stubEnv('FLATPAK_XDG_CONFIG_HOME', '')
 
@@ -277,13 +278,13 @@ describe('auth login (device flow)', () => {
 		const sharedSkill = join(testHomeDir, '.agents', 'skills', 'qas-cli', 'SKILL.md')
 		const newer = "---\nname: qas-cli\nmetadata:\n  version: '99.0.0'\n---\n"
 		writeFileSync(sharedSkill, newer)
-		mkdirSync(join(testHomeDir, '.kiro'))
+		mkdirSync(join(testHomeDir, '.trae'))
 		await runCommand('auth login')
 		expect(mockState.confirmQuestions).toEqual([
-			'Install the QA Sphere agent skill for Kiro CLI? [Y/n] ',
+			'Install the QA Sphere agent skill for Trae? [Y/n] ',
 		])
 		expect(readFileSync(sharedSkill, 'utf-8')).toBe(newer)
-		expect(readFileSync(join(testHomeDir, '.kiro', 'skills', 'qas-cli', 'SKILL.md'), 'utf-8')).toBe(
+		expect(readFileSync(join(testHomeDir, '.trae', 'skills', 'qas-cli', 'SKILL.md'), 'utf-8')).toBe(
 			newer
 		)
 		expect(log).toHaveBeenCalledWith('Installed the QA Sphere agent skill v99.0.0:')
@@ -295,21 +296,21 @@ describe('auth login (device flow)', () => {
 		writeFileSync(join(checkout, 'SKILL.md'), newer)
 		rmSync(shared, { recursive: true })
 		symlinkSync(checkout, shared)
-		mkdirSync(join(testHomeDir, '.roo'))
+		mkdirSync(join(testHomeDir, '.continue'))
 		mockState.confirmQuestions = []
 		await runCommand('auth login')
 		expect(mockState.confirmQuestions).toEqual([
-			'Install the QA Sphere agent skill for Roo Code? [Y/n] ',
+			'Install the QA Sphere agent skill for Continue? [Y/n] ',
 		])
 		expect(lstatSync(shared).isSymbolicLink()).toBe(true)
-		const rooSkill = join(testHomeDir, '.roo', 'skills', 'qas-cli', 'SKILL.md')
-		expect(readFileSync(rooSkill, 'utf-8')).toBe(newer)
+		const continueSkill = join(testHomeDir, '.continue', 'skills', 'qas-cli', 'SKILL.md')
+		expect(readFileSync(continueSkill, 'utf-8')).toBe(newer)
 
-		// Roo Code follows when a later install replaces the link with a real copy
+		// Continue follows when a later install replaces the link with a real copy
 		rmSync(shared)
 		mkdirSync(shared)
 		writeFileSync(sharedSkill, 'replaced')
-		expect(readFileSync(rooSkill, 'utf-8')).toBe('replaced')
+		expect(readFileSync(continueSkill, 'utf-8')).toBe('replaced')
 	})
 
 	test('device flow leaves no SIGINT listener on success', async () => {
