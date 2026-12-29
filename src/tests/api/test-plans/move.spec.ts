@@ -54,6 +54,18 @@ describe('mocked', () => {
 		expect(result).toEqual(mockResponse)
 	})
 
+	test('takes test plans out of their milestone only with an explicit 0', async () => {
+		const args = ['--project-code', 'PRJ', '--plan-ids', '1', '--milestone-id']
+		await expectValidationError(
+			() => runCommand(...args, ''),
+			/--milestone-id must be a number, not empty/
+		)
+		expect(lastRequest).toBeNull()
+
+		await runCommand(...args, '0')
+		expect(lastRequest).toEqual({ planIds: [1], milestoneId: 0 })
+	})
+
 	testBodyInput(
 		runCommand,
 		() => lastRequest,

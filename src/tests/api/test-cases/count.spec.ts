@@ -57,7 +57,9 @@ describe('mocked', () => {
 			'--author-ids',
 			'2,5',
 			'--cf-automation',
-			'Automated'
+			'Automated',
+			'--cf-automation',
+			'true'
 		)
 		expect(lastParams.projectCode).toBe(project.code)
 		expect(lastUrl).not.toBeNull()
@@ -68,7 +70,7 @@ describe('mocked', () => {
 		expect(lastUrl!.searchParams.getAll('priorities')).toEqual(['low', 'high'])
 		expect(lastUrl!.searchParams.getAll('tcaseIds')).toEqual(['4', 'TC-9'])
 		expect(lastUrl!.searchParams.getAll('authorIds')).toEqual(['2', '5'])
-		expect(lastUrl!.searchParams.getAll('cf_automation')).toEqual(['Automated'])
+		expect(lastUrl!.searchParams.getAll('cf_automation')).toEqual(['Automated', 'true'])
 	})
 })
 

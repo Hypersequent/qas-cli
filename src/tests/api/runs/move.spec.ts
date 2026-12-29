@@ -1,5 +1,5 @@
 import { HttpResponse, http, type PathParams } from 'msw'
-import { afterEach, describe, expect } from 'vitest'
+import { afterEach, describe, expect, vi } from 'vitest'
 import {
 	test,
 	baseURL,
@@ -14,6 +14,7 @@ import {
 	testBodyInput,
 	expectValidationError,
 } from '../test-helper'
+import { run } from '../../../commands/main'
 
 const runCommand = <T = unknown>(...args: string[]) => runCli<T>('api', 'runs', 'move', ...args)
 
@@ -59,6 +60,30 @@ describe('mocked', () => {
 		expect(lastRequest).toEqual({ runIds: [1], milestoneId: 0 })
 	})
 
+	// Read as 0, a missing milestone would take the runs out of theirs
+	test.each([
+		{ flags: ['--milestone-id', ''], error: /--milestone-id must be a number, not empty/ },
+		{ flags: ['--milestone-id', '  '], error: /--milestone-id must be a number, not empty/ },
+		{ flags: ['--milestone-id='], error: /--milestone-id must be a number, not empty/ },
+		{ flags: ['--no-milestone-id'], error: /--milestone-id must be a number, not empty/ },
+		{
+			flags: ['--milestone-id', '5', '--milestone-id', ''],
+			error: /--milestone-id must be a number, not empty/,
+		},
+		{
+			flags: ['--milestone-id', '5', '--milestone-id', '6'],
+			error: /--milestone-id: .*expected number, received array/,
+		},
+		{ flags: ['--milestone-id', 'abc'], error: /--milestone-id: .*expected number/ },
+		{ flags: ['--milestone-id'], error: /Not enough arguments following: milestone-id/ },
+	])('rejects $flags without sending a request', async ({ flags, error }) => {
+		await expectValidationError(
+			() => runCommand('--project-code', 'PRJ', '--run-ids', '1', ...flags),
+			error
+		)
+		expect(lastRequest).toBeNull()
+	})
+
 	testBodyInput(
 		runCommand,
 		() => lastRequest,
@@ -81,6 +106,22 @@ describe('mocked', () => {
 			)
 		}
 	)
+})
+
+test('help lists --milestone-id as a number', async () => {
+	const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+	const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
+		throw new Error('process.exit')
+	})
+	try {
+		await expect(async () => run(['api', 'runs', 'move', '-h'])).rejects.toThrow('process.exit')
+		const help = logSpy.mock.calls.flat().join('\n')
+		expect(help).toMatch(/--milestone-id .*\[number\]$/m)
+		expect(help).toMatch(/--run-ids .*\[string\]$/m)
+	} finally {
+		logSpy.mockRestore()
+		exitSpy.mockRestore()
+	}
 })
 
 describe('validation errors', () => {

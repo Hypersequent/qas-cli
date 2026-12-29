@@ -59,6 +59,10 @@ describe('mocked', () => {
 		await expectValidationError(() => runCommand('--file', path()), error)
 	})
 
+	test('rejects --file without a path', async () => {
+		await expectValidationError(() => runCommand('--file'), /Not enough arguments following: file/)
+	})
+
 	test('accepts file exactly at max size', async () => {
 		const filePath = join(tempDir, 'exact-file.bin')
 		writeFileSync(filePath, Buffer.alloc(1024 * 1024 * 50))
