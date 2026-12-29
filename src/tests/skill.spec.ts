@@ -107,6 +107,7 @@ describe('agent skill', () => {
 		writeSkill(continueDir(), '0.1.0')
 		const trae = linkSkillsDirToShared('.trae')
 		const windsurfLegacy = linkSkillsDirToShared('.codeium', 'windsurf')
+		vi.stubEnv('QWEN_HOME', '~/qwen-home')
 		// Left by earlier installs, before these agents read ~/.agents/skills
 		const oldSkillsDirs = [
 			['.cursor'],
@@ -123,6 +124,7 @@ describe('agent skill', () => {
 			['.config', 'goose'],
 			['.junie'],
 			['.qwen'],
+			['qwen-home'],
 			['.augment'],
 		].map((configDir) => home(...configDir, 'skills'))
 		for (const dir of oldSkillsDirs) {
@@ -182,6 +184,10 @@ describe('agent skill', () => {
 		const trae = home('.trae', 'skills', 'qas-cli')
 		writeSkill(trae, '0.1.0')
 		writeFileSync(join(trae, 'notes.md'), 'mine')
+		// The same in the old directory of an agent that now reads ~/.agents/skills
+		const junieLegacy = home('.junie', 'skills', 'qas-cli')
+		writeSkill(junieLegacy, '0.1.0')
+		writeFileSync(join(junieLegacy, 'notes.md'), 'mine')
 
 		await run(['skill', 'install'])
 
@@ -200,6 +206,7 @@ describe('agent skill', () => {
 		expect(readSkillVersion(trae)).toBe(CLI_VERSION)
 		expect(readFileSync(join(trae, 'notes.md'), 'utf-8')).toBe('mine')
 		expect(output(log)).toContain('Trae: ~/.trae/skills/qas-cli\n')
+		expect(readdirSync(junieLegacy)).toEqual(['notes.md'])
 	})
 
 	test('install --agent targets agents that are not detected', async () => {
@@ -379,8 +386,11 @@ describe('agent skill', () => {
 		mkdirSync(home('.claude'))
 		mkdirSync(home('.codex'))
 		linkSkillsDirToShared('.codeium', 'windsurf')
+		mkdirSync(home('.gemini', 'antigravity-cli'), { recursive: true })
 		await run(['skill', 'install'])
 		expect(existsSync(home('.trae'))).toBe(false)
+		// Antigravity CLI alone must not count as Antigravity, which would get a link here
+		expect(existsSync(home('.gemini', 'config'))).toBe(false)
 		await run(['skill', 'install', '--agent', 'trae'])
 		writeSkill(continueDir(), '0.1.0')
 		writeFileSync(join(continueDir(), 'SKILL.md.12345.tmp'), '')
