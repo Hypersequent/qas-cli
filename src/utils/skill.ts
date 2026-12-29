@@ -85,6 +85,7 @@ export function getAgents(): Agent[] {
 	const claudeHome = process.env.CLAUDE_CONFIG_DIR?.trim() || join(home, '.claude')
 	const codexHome = process.env.CODEX_HOME?.trim() || join(home, '.codex')
 	const vibeHome = process.env.VIBE_HOME?.trim() || join(home, '.vibe')
+	const qwenHome = qwenConfigHome()
 	const appData = process.env.APPDATA?.trim()
 	const flatpakConfigHome = process.env.FLATPAK_XDG_CONFIG_HOME?.trim()
 	const shared = sharedSkillsDir()
@@ -157,7 +158,11 @@ export function getAgents(): Agent[] {
 		sharedAgent('roo', 'Roo Code', join(home, '.roo')),
 		sharedAgent('goose', 'Goose', join(configHome, 'goose')),
 		sharedAgent('junie', 'Junie', join(home, '.junie')),
-		sharedAgent('qwen-code', 'Qwen Code', qwenConfigHome()),
+		{
+			...sharedAgent('qwen-code', 'Qwen Code', qwenHome),
+			// CLI v0.11.0 installed to ~/.qwen even with QWEN_HOME set
+			legacySkillsDirs: [join(qwenHome, 'skills'), join(home, '.qwen', 'skills')],
+		},
 		sharedAgent('augment', 'Augment', join(home, '.augment')),
 		agent('trae', 'Trae', join(home, '.trae')),
 	]
