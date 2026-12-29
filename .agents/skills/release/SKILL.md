@@ -30,5 +30,6 @@ With release approval, publish the GitHub release tagged `vX.Y.Z` at that exact 
 ## 4. Open the qasphere-site PR
 
 - In `Hypersequent/qasphere-site`, compare the diff from the previous npm-published tag to the target tag with `content/docs/cli/` and affected guides under `content/docs/integrations/{result-upload,ci-cd}/`. Check open PRs for the same changes and flag overlaps. Skip changes already covered.
-- Verify examples and defaults against the tagged source. Keep the command tree in `cli/public-api.mdx` in help order, including nested commands. Use the shipped version for new features and preserve existing minimum versions.
+- Verify examples and defaults against the tagged source. Keep the command tree in `cli/public-api.mdx` in help order, including nested commands. Keep version guidance at the command group level and point readers to `--help` for their installed version.
+- Document current behavior and distinguish CLI checks from server limits. Keep one-time migrations and changes to flag validation in the release notes.
 - Validate changes using the site's instructions and open a site PR linking the release. Report the release and PR links, or explain why no PR was needed. Keep private site details out of public release notes.
