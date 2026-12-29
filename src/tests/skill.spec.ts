@@ -107,7 +107,6 @@ describe('agent skill', () => {
 		writeSkill(continueDir(), '0.1.0')
 		const trae = linkSkillsDirToShared('.trae')
 		const windsurfLegacy = linkSkillsDirToShared('.codeium', 'windsurf')
-		vi.stubEnv('QWEN_HOME', '~/qwen-home')
 		// Left by earlier installs, before these agents read ~/.agents/skills
 		const oldSkillsDirs = [
 			['.cursor'],
@@ -124,7 +123,6 @@ describe('agent skill', () => {
 			['.config', 'goose'],
 			['.junie'],
 			['.qwen'],
-			['qwen-home'],
 			['.augment'],
 		].map((configDir) => home(...configDir, 'skills'))
 		for (const dir of oldSkillsDirs) {
@@ -410,6 +408,10 @@ describe('agent skill', () => {
 		symlinkSync(sharedDir(), home('.codex', 'skills', 'qas-cli'))
 		const ampLegacy = home('.config', 'agents', 'skills', 'qas-cli')
 		writeSkill(ampLegacy, '0.1.0')
+		// CLI v0.11.0 installed to ~/.qwen even with QWEN_HOME set
+		vi.stubEnv('QWEN_HOME', '~/qwen-home')
+		writeSkill(home('.qwen', 'skills', 'qas-cli'), '0.1.0')
+		writeSkill(home('qwen-home', 'skills', 'qas-cli'), '0.1.0')
 		writeFileSync(join(sharedDir(), 'notes.md'), 'mine')
 
 		await run(['skill', 'uninstall'])
@@ -424,6 +426,8 @@ describe('agent skill', () => {
 			lstatSync(home('.codex', 'skills', 'qas-cli'), { throwIfNoEntry: false })
 		).toBeUndefined()
 		expect(existsSync(ampLegacy)).toBe(false)
+		expect(existsSync(home('.qwen'))).toBe(false)
+		expect(existsSync(home('qwen-home'))).toBe(false)
 		expect(existsSync(continueDir())).toBe(false)
 		// Install created these, and leaving them would keep Trae detected
 		expect(existsSync(home('.trae'))).toBe(false)
